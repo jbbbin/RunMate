@@ -1,0 +1,386 @@
+import Foundation
+import Observation
+
+/// 워치 러닝 한 판의 상태를 모두 가진, 화면이 관찰하는 단 하나의 객체입니다.
+///
+/// 화면 흐름과 호출:
+/// START 탭 → `prepare()`(권한·센서 준비) → 3-2-1 카운트다운 → `start()` → 러닝 화면(`pause()`/`resume()`)
+/// → `end()` → `phase == .finished(summary)`로 "오늘의 기록" → 완료 탭 → `reset()`.
+/// 카운트다운 도중 취소하면 `reset()`을 불러 준비해 둔 세션을 버립니다.
+///
+/// 측정 백엔드(`WorkoutProvider`)·저장소(`JourneyProgressStore`)·동기화(`RunSyncing`)는 주입받습니다.
+/// 앱에서는 `RunSession.live()`, 프리뷰에서는 `RunSession.preview(...)`를 쓰세요.
+@MainActor
+@Observable
+final class RunSession {
+    enum Phase: Equatable, Sendable {
+        /// 시작 전(홈·카운트다운).
+        case idle
+        case running
+        /// 사용자가 멈췄거나 시스템이 멈춘 상태(버튼 동시 누름 등). 경과 시간은 흐르지 않습니다.
+        case paused
+        /// 종료됨. 요약 화면에 쓸 기록이 들어 있습니다.
+        case finished(RunSummary)
+    }
+
+    // MARK: 화면이 읽는 상태
+
+    private(set) var phase: Phase = .idle
+    /// 이번 러닝에서 달린 거리(m). 종료 후에도 `reset()` 전까지 유지됩니다.
+    private(set) var distanceMeters: Double = 0
+    /// 실시간 심박수(bpm). 첫 샘플이 오기 전에는 nil.
+    private(set) var heartRate: Double?
+    /// 화면에 띄울 문제(권한 거부, 세션 실패, 저장 실패). 없으면 nil. `dismissFailure()`로 닫습니다.
+    private(set) var failure: WorkoutError?
+    /// `end()`가 운동을 저장하는 중이면 true. 종료 버튼 비활성화·로딩 표시에 씁니다.
+    private(set) var isEnding = false
+
+    /// 여정 전체 누적 거리(m) = 이번 러닝 전까지 쌓인 거리 + 이번 러닝 거리.
+    var journeyMeters: Double { baseJourneyMeters + distanceMeters }
+    /// 여정 위 현재 위치(현재·다음 체크포인트, 진행률, 남은 거리). 배경은 `position.current.backgroundAssetName`.
+    var position: JourneyPosition { JourneyRoute.position(atTotalMeters: journeyMeters) }
+    /// 지금 보여줘야 할 체크포인트 도착 축하. 화면이 다 보여준 뒤 `acknowledgeArrival()`을 부릅니다.
+    /// 한 번에 여러 곳을 지나면 경로 순서대로 하나씩 나오며, 각 체크포인트는 한 번만 나옵니다.
+    var pendingArrival: JourneyCheckpoint? { arrivalQueue.first }
+    /// 측정 중(running 또는 paused)인지.
+    var isActive: Bool { phase == .running || phase == .paused }
+    /// 종료된 러닝의 요약. `phase`가 `.finished`일 때만 값이 있습니다.
+    var summary: RunSummary? {
+        if case .finished(let summary) = phase { return summary }
+        return nil
+    }
+
+    // MARK: 내부 상태
+
+    private let provider: any WorkoutProvider
+    private let store: any JourneyProgressStore
+    private let sync: any RunSyncing
+    private let haptics: any RunHaptics
+
+    /// 이번 러닝 시작 전까지 쌓인 여정 거리(m).
+    private var baseJourneyMeters: Double
+    private var arrivalQueue: [JourneyCheckpoint] = []
+    /// 이미 도착 처리한 마지막 체크포인트의 인덱스. 이 뒤의 것만 새 도착으로 알립니다.
+    @ObservationIgnored private var announcedIndex: Int
+    @ObservationIgnored private var isPrepared = false
+    @ObservationIgnored private var isStarting = false
+    /// `reset()`이 진행 중인 `prepare()`를 무효화하기 위한 세대 번호.
+    @ObservationIgnored private var generation = 0
+
+    init(
+        provider: any WorkoutProvider,
+        store: any JourneyProgressStore,
+        sync: any RunSyncing = LocalOnlyRunSync(),
+        haptics: any RunHaptics = SilentRunHaptics()
+    ) {
+        self.provider = provider
+        self.store = store
+        self.sync = sync
+        self.haptics = haptics
+        self.baseJourneyMeters = store.journeyDistanceMeters
+        self.announcedIndex = JourneyRoute.currentIndex(atTotalMeters: store.journeyDistanceMeters)
+        provider.onEvent = { [weak self] event in self?.handle(event) }
+    }
+
+    // MARK: 화면이 부르는 동작
+
+    /// 권한을 요청하고 센서를 준비합니다. START를 누른 직후(카운트다운 전)에 부릅니다.
+    /// - Returns: 준비 성공 여부. 실패하면 `failure`에 이유가 들어가고 `phase`는 `.idle`로 남습니다.
+    @discardableResult
+    func prepare() async -> Bool {
+        guard phase == .idle, !isStarting else { return false }
+        let token = generation
+        failure = nil
+
+        // 동기화가 붙으면 iOS(방)의 누적 거리가 기준이 됩니다. 지금 구현은 항상 nil.
+        if let remote = await sync.fetchBaseJourneyDistanceMeters(), token == generation, phase == .idle {
+            store.replaceJourneyDistance(meters: remote)
+        }
+        guard token == generation, phase == .idle, !isStarting else { return false }
+        baseJourneyMeters = store.journeyDistanceMeters
+        announcedIndex = JourneyRoute.currentIndex(atTotalMeters: baseJourneyMeters)
+
+        do {
+            try await provider.prepare()
+        } catch {
+            if token == generation { failure = Self.workoutError(from: error) }
+            return false
+        }
+        guard token == generation else {
+            // 준비하는 사이 `reset()`으로 취소됐습니다. 깨워 둔 세션을 버립니다.
+            if phase == .idle, !isStarting, !isPrepared { provider.discard() }
+            return false
+        }
+        isPrepared = true
+        return true
+    }
+
+    /// 측정을 시작합니다(카운트다운이 끝난 뒤). `prepare()`를 건너뛰었다면 먼저 수행합니다.
+    /// - Returns: 시작 성공 여부. 실패하면 `failure`에 이유가 들어가고 `phase`는 `.idle`로 남습니다.
+    @discardableResult
+    func start() async -> Bool {
+        guard phase == .idle, !isStarting else { return false }
+        if !isPrepared {
+            guard await prepare() else { return false }
+            guard phase == .idle, !isStarting else { return false }
+        }
+        isStarting = true
+        defer { isStarting = false }
+        failure = nil
+        clearLiveValues()
+
+        do {
+            try await provider.start()
+        } catch {
+            isPrepared = false
+            phase = .idle
+            clearLiveValues()
+            failure = Self.workoutError(from: error)
+            return false
+        }
+        beginRunningIfNeeded()
+        return true
+    }
+
+    /// 일시정지를 요청합니다. `phase`는 측정기가 실제로 멈췄다고 알려올 때 `.paused`로 바뀝니다.
+    func pause() {
+        guard phase == .running, !isEnding else { return }
+        provider.pause()
+    }
+
+    /// 재개를 요청합니다. `phase`는 측정기가 실제로 재개됐다고 알려올 때 `.running`으로 바뀝니다.
+    func resume() {
+        guard phase == .paused, !isEnding else { return }
+        provider.resume()
+    }
+
+    /// 러닝을 끝냅니다. 건강 앱에 운동을 저장하고, 요약을 만들어 `phase = .finished(summary)`로 바꿉니다.
+    /// 일시정지 중에도 부를 수 있습니다.
+    ///
+    /// - 거리가 0보다 크면 로컬 저장소에 기록하고(여정 누적 거리 증가) 동기화 경계에 넘깁니다.
+    /// - 거리가 0이면 요약은 보여주되(페이스 "--’--”") 기록·동기화는 하지 않습니다.
+    /// - 건강 앱 저장에 실패해도 마지막 실시간 값으로 요약을 만들어 로컬에는 남기고, `failure = .saveFailed`를 띄웁니다.
+    func end() async {
+        guard isActive, !isEnding, !isStarting else { return }
+        isEnding = true
+
+        let endedAt = Date()
+        let liveElapsed = provider.elapsedTime(at: endedAt)
+        let result: WorkoutResult
+        do {
+            result = try await provider.end()
+        } catch {
+            if failure == nil { failure = Self.workoutError(from: error, fallback: WorkoutError.saveFailed) }
+            result = WorkoutResult(
+                distanceMeters: distanceMeters,
+                duration: liveElapsed,
+                startedAt: endedAt.addingTimeInterval(-liveElapsed),
+                finishedAt: endedAt,
+                averageHeartRate: nil
+            )
+        }
+
+        // 종료 직전에 들어온 마지막 샘플까지 반영합니다. 거리는 줄어들지 않습니다.
+        if result.distanceMeters.isFinite, result.distanceMeters > distanceMeters {
+            distanceMeters = result.distanceMeters
+            enqueueNewArrivals()
+        }
+        let summary = RunSummary(
+            distanceMeters: distanceMeters,
+            // 러닝 시계와 같은 값이 보이도록 반올림하지 않고 버립니다.
+            durationSeconds: result.duration.isFinite ? Int(max(result.duration, 0)) : 0,
+            startedAt: result.startedAt,
+            finishedAt: result.finishedAt,
+            averageHeartRate: result.averageHeartRate
+        )
+        let shouldRecord = summary.distanceMeters > 0
+        if shouldRecord { store.add(summary) }
+
+        phase = .finished(summary)
+        isEnding = false
+        isPrepared = false
+        haptics.play(.end)
+
+        if shouldRecord { await sync.runDidFinish(summary) }
+    }
+
+    /// 현재 `pendingArrival`을 다 보여줬음을 알립니다. 대기 중인 다음 도착이 있으면 이어서 나옵니다.
+    func acknowledgeArrival() {
+        guard !arrivalQueue.isEmpty else { return }
+        arrivalQueue.removeFirst()
+        if !arrivalQueue.isEmpty { haptics.play(.checkpointArrival) }
+    }
+
+    /// `failure` 안내를 닫습니다.
+    func dismissFailure() {
+        failure = nil
+    }
+
+    /// 요약 화면의 "완료" 또는 카운트다운 취소 시 `.idle`로 되돌립니다.
+    /// 아직 보여주지 못한 도착 축하는 사라지며, 측정 중에는 아무 일도 하지 않습니다(먼저 `end()`).
+    func reset() {
+        guard !isActive, !isStarting, !isEnding else { return }
+        generation += 1
+        if isPrepared { provider.discard() }
+        isPrepared = false
+        phase = .idle
+        failure = nil
+        clearLiveValues()
+        baseJourneyMeters = store.journeyDistanceMeters
+        announcedIndex = JourneyRoute.currentIndex(atTotalMeters: baseJourneyMeters)
+    }
+
+    /// `date` 시점의 운동 경과 시간(초). `TimelineView`의 `context.date`를 넘겨 시계를 그립니다.
+    /// 일시정지 구간은 빠지고, 앱이 백그라운드에 있었어도 정확합니다. 종료 후에는 요약의 시간으로 고정됩니다.
+    func elapsedTime(at date: Date) -> TimeInterval {
+        switch phase {
+        case .idle: return 0
+        case .running, .paused: return provider.elapsedTime(at: date)
+        case .finished(let summary): return TimeInterval(summary.durationSeconds)
+        }
+    }
+
+    // MARK: 측정기 이벤트 (항상 메인 액터)
+
+    private func handle(_ event: WorkoutEvent) {
+        switch event {
+        case .stateChanged(.running):
+            if phase == .paused {
+                phase = .running
+                haptics.play(.resume)
+            } else if isStarting {
+                beginRunningIfNeeded()
+            }
+        case .stateChanged(.paused):
+            guard phase == .running else { return }
+            phase = .paused
+            haptics.play(.pause)
+        case .stateChanged(.stopped):
+            // 시스템이 세션을 끝냈습니다. 지금까지의 기록으로 마무리합니다.
+            guard isActive, !isStarting, !isEnding else { return }
+            Task { await end() }
+        case .distance(let meters):
+            guard isActive || isStarting, meters.isFinite, meters > distanceMeters else { return }
+            distanceMeters = meters
+            enqueueNewArrivals()
+        case .heartRate(let bpm):
+            guard isActive || isStarting, bpm.isFinite, bpm > 0 else { return }
+            heartRate = bpm
+        case .failed(let error):
+            // 측정 도중 실패: 이유를 띄우고, 지금까지의 기록은 살려서 마무리합니다.
+            guard isActive, !isStarting, !isEnding else { return }
+            failure = error
+            Task { await end() }
+        }
+    }
+
+    private func beginRunningIfNeeded() {
+        guard phase == .idle else { return }
+        phase = .running
+        haptics.play(.start)
+    }
+
+    /// 누적 거리가 새로 넘은 체크포인트를 모두 대기열에 넣습니다.
+    private func enqueueNewArrivals() {
+        let reached = JourneyRoute.checkpointsReached(afterIndex: announcedIndex, atTotalMeters: journeyMeters)
+        guard !reached.isEmpty else { return }
+        announcedIndex += reached.count
+        let wasEmpty = arrivalQueue.isEmpty
+        arrivalQueue.append(contentsOf: reached)
+        if wasEmpty { haptics.play(.checkpointArrival) }
+    }
+
+    private func clearLiveValues() {
+        distanceMeters = 0
+        heartRate = nil
+        arrivalQueue = []
+    }
+
+    private static func workoutError(
+        from error: any Error,
+        fallback: (String) -> WorkoutError = WorkoutError.sessionFailed
+    ) -> WorkoutError {
+        (error as? WorkoutError) ?? fallback(error.localizedDescription)
+    }
+}
+
+// MARK: - 조립
+
+extension RunSession {
+    /// 앱에서 쓰는 실제 구성입니다. 앱 시작 시 한 번만 만들어 환경에 넣으세요.
+    /// (`@State private var session = RunSession.live()` → `.environment(session)`)
+    ///
+    /// 기본은 HealthKit 측정 + UserDefaults 저장 + 동기화 없음.
+    /// `-RunMateDemoWorkout` 인자가 있으면 빠른 가짜 측정기를, `-RunMateResetJourney`가 있으면 저장된 여정을 지우고 시작합니다.
+    static func live(options: LaunchOptions = .current, defaults: UserDefaults = .standard) -> RunSession {
+        let store = UserDefaultsJourneyProgressStore(defaults: defaults)
+        if options.resetsJourney { store.reset() }
+
+        let provider: any WorkoutProvider
+        let haptics: any RunHaptics
+        #if os(watchOS)
+        provider = options.usesDemoWorkout
+            ? SimulatedWorkoutProvider(speedMultiplier: LaunchOptions.demoSpeedMultiplier)
+            : HealthKitWorkoutProvider()
+        haptics = WatchRunHaptics()
+        #else
+        provider = SimulatedWorkoutProvider(
+            speedMultiplier: options.usesDemoWorkout ? LaunchOptions.demoSpeedMultiplier : 1
+        )
+        haptics = SilentRunHaptics()
+        #endif
+
+        // 추후 iOS 동기화는 여기 `LocalOnlyRunSync()`만 바꾸면 됩니다. (`RunSyncing` 참고)
+        return RunSession(provider: provider, store: store, sync: LocalOnlyRunSync(), haptics: haptics)
+    }
+
+    /// 프리뷰에서 고를 수 있는 화면 상태.
+    enum PreviewPhase: Sendable {
+        case idle, running, paused, finished
+    }
+
+    /// SwiftUI 프리뷰용 세션입니다. 디스크·HealthKit·햅틱을 쓰지 않습니다.
+    ///
+    /// `.running`이면 가짜 측정기가 실제로 돌아 시계·거리·심박이 움직입니다(6'00"/km).
+    /// `baseJourneyMeters + distanceMeters`가 체크포인트를 넘도록 주면 `pendingArrival`이 채워진 상태가 됩니다.
+    /// 예: `RunSession.preview(phase: .running, baseJourneyMeters: 28_000, distanceMeters: 5_280)` → "수원 도착!"
+    static func preview(
+        phase: PreviewPhase = .idle,
+        baseJourneyMeters: Double = 12_400,
+        distanceMeters: Double = 5_280,
+        failure: WorkoutError? = nil
+    ) -> RunSession {
+        let pace: Double = 360
+        let provider = SimulatedWorkoutProvider(paceSecondsPerKilometer: pace)
+        let store = InMemoryJourneyProgressStore(journeyDistanceMeters: baseJourneyMeters)
+        let session = RunSession(provider: provider, store: store)
+        session.failure = failure
+        guard phase != .idle else { return session }
+
+        let elapsed = distanceMeters / 1_000 * pace
+        session.distanceMeters = distanceMeters
+        session.heartRate = provider.heartRate(at: elapsed)
+        session.enqueueNewArrivals()
+
+        switch phase {
+        case .idle:
+            break
+        case .running:
+            provider.begin(elapsed: elapsed, paused: false)
+            session.phase = .running
+        case .paused:
+            provider.begin(elapsed: elapsed, paused: true)
+            session.phase = .paused
+        case .finished:
+            let now = Date()
+            session.phase = .finished(RunSummary(
+                distanceMeters: distanceMeters,
+                durationSeconds: Int(elapsed),
+                startedAt: now.addingTimeInterval(-elapsed),
+                finishedAt: now,
+                averageHeartRate: 148
+            ))
+        }
+        return session
+    }
+}
