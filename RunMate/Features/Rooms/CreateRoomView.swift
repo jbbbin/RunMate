@@ -1,51 +1,60 @@
 import SwiftUI
+import UIKit
 
 struct CreateRoomView: View {
     @Environment(RoomStore.self) private var rooms
     @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
-    @State private var pinAfterCreating = true
-    @State private var errorMessage: String?
+    @FocusState private var isNameFocused: Bool
 
-    private var isValid: Bool {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return !trimmed.isEmpty && trimmed.count <= 20
+    @State private var name = ""
+    @State private var inviteCode = ""
+    @State private var step = Step.naming
+    @State private var errorMessage: String?
+    @State private var didCopyCode = false
+
+    private let nameLimit = 12
+
+    private enum Step {
+        case naming
+        case completed
+    }
+
+    private var trimmedName: String {
+        name.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var canCreate: Bool {
+        !trimmedName.isEmpty && trimmedName.count <= nameLimit
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField("방 이름", text: $name).accessibilityIdentifier("rooms.name")
-                    Toggle("러닝 탭에 고정", isOn: $pinAfterCreating)
-                } header: {
-                    Text("함께 달릴 여정")
-                } footer: {
-                    Text("방장을 포함해 최대 6명이 함께할 수 있어요. 방 이름은 20자까지 입력할 수 있어요.")
+        ZStack {
+            JourneyBackground(imageName: "SeoulRooms", dimmed: true)
+
+            VStack(spacing: 0) {
+                Spacer().frame(height: 142)
+                RoomFlowCharacters()
+                Spacer().frame(height: 43)
+
+                if step == .naming {
+                    namingControls
+                } else {
+                    completedControls
                 }
-                Section {
-                    Text("지금 만드는 방은 이 기기에서 미리 볼 수 있어요. 친구 초대와 실시간 동기화는 준비 중이에요.")
-                        .font(JourneyFont.label).foregroundStyle(.secondary)
-                }
+
+                Spacer(minLength: 76)
             }
-            .font(JourneyFont.body)
-            .navigationTitle("새 방 만들기").navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("취소", systemImage: "xmark") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("방 만들기", systemImage: "checkmark") {
-                        do {
-                            try rooms.createGroup(name: name, pinAfterCreating: pinAfterCreating)
-                            dismiss()
-                        } catch {
-                            errorMessage = error.localizedDescription
-                        }
-                    }
-                    .buttonStyle(.borderedProminent).disabled(!isValid)
-                    .accessibilityIdentifier("rooms.save")
-                }
+            .padding(.horizontal, 26)
+        }
+        .navigationTitle("")
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(true)
+        .toolbar { roomFlowBackButton }
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbarColorScheme(.dark, for: .navigationBar)
+        .onChange(of: name) { _, newValue in
+            if newValue.count > nameLimit {
+                name = String(newValue.prefix(nameLimit))
             }
         }
         .alert("방을 만들 수 없어요", isPresented: Binding(
@@ -53,6 +62,157 @@ struct CreateRoomView: View {
             set: { if !$0 { errorMessage = nil } }
         )) {
             Button("확인", role: .cancel) { errorMessage = nil }
-        } message: { Text(errorMessage ?? "") }
+        } message: {
+            Text(errorMessage ?? "")
+        }
+    }
+
+    private var namingControls: some View {
+        VStack(spacing: 0) {
+            RoomFlowTextField(text: $name, prompt: "방 이름을 입력해주세요", keyboardType: .default)
+                .focused($isNameFocused)
+                .submitLabel(.done)
+                .onSubmit { createRoom() }
+                .accessibilityIdentifier("rooms.name")
+
+            Text("\(name.count)/\(nameLimit)")
+                .font(.custom("Pretendard-Regular", size: 12))
+                .foregroundStyle(.white.opacity(0.7))
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .padding(.top, 5)
+                .padding(.trailing, 11)
+
+            RoomFlowPrimaryButton(title: "방 만들기", isEnabled: canCreate, action: createRoom)
+                .padding(.top, 16)
+                .accessibilityIdentifier("rooms.save")
+        }
+    }
+
+    private var completedControls: some View {
+        VStack(spacing: 0) {
+            Button {
+                UIPasteboard.general.string = inviteCode
+                didCopyCode = true
+            } label: {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 20)
+                        .fill(Color.white.opacity(0.2))
+
+                    Text(inviteCode)
+                        .font(.custom("Pretendard-Regular", size: 32))
+                        .foregroundStyle(.white)
+                        .monospacedDigit()
+
+                    Image(systemName: didCopyCode ? "checkmark" : "doc.on.doc")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.8))
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .padding(.trailing, 22)
+                }
+                .frame(height: 62)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("초대 코드 \(inviteCode) 복사")
+
+            Text(didCopyCode ? "초대 코드를 복사했어요" : "코드를 복사해서 친구를 초대하세요")
+                .font(.custom("Pretendard-Regular", size: 12))
+                .foregroundStyle(.white.opacity(0.75))
+                .padding(.top, 7)
+
+            RoomFlowPrimaryButton(title: "확인", isEnabled: true) { dismiss() }
+                .padding(.top, 19)
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var roomFlowBackButton: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            Button {
+                dismiss()
+            } label: {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 20, weight: .semibold))
+                    .frame(width: 32, height: 32)
+            }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.circle)
+            .tint(.white.opacity(0.62))
+            .accessibilityLabel("뒤로")
+        }
+        ToolbarItem(placement: .principal) {
+            Text(step == .naming ? "방 생성" : "방 생성 완료")
+                .font(.custom("Pretendard-Bold", size: 24))
+                .foregroundStyle(.white)
+                .accessibilityAddTraits(.isHeader)
+        }
+    }
+
+    private func createRoom() {
+        guard canCreate else { return }
+        do {
+            _ = try rooms.createGroup(name: trimmedName, pinAfterCreating: true)
+            inviteCode = String(Int.random(in: 10_000...99_999))
+            isNameFocused = false
+            withAnimation(.easeInOut(duration: 0.2)) {
+                step = .completed
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+}
+
+struct RoomFlowCharacters: View {
+    var body: some View {
+        Image("RoomCreationCharacters")
+            .resizable()
+            .scaledToFit()
+            .frame(width: 301, height: 192, alignment: .bottom)
+            .accessibilityLabel("함께 달리는 두 캐릭터")
+    }
+}
+
+struct RoomFlowTextField: View {
+    @Binding var text: String
+    let prompt: String
+    let keyboardType: UIKeyboardType
+
+    var body: some View {
+        TextField("", text: $text, prompt: Text(prompt).foregroundStyle(.white.opacity(0.7)))
+            .font(JourneyFont.body)
+            .foregroundStyle(.white)
+            .keyboardType(keyboardType)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .padding(.horizontal, 22)
+            .frame(height: 62)
+            .background(Color.white.opacity(0.2), in: RoundedRectangle(cornerRadius: 20))
+            .overlay {
+                RoundedRectangle(cornerRadius: 20)
+                    .strokeBorder(.white.opacity(0.08), lineWidth: 1)
+            }
+    }
+}
+
+struct RoomFlowPrimaryButton: View {
+    let title: String
+    let isEnabled: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.custom("Pretendard-Bold", size: 20))
+                .foregroundStyle(isEnabled ? Color.black : Color.white.opacity(0.85))
+                .frame(maxWidth: .infinity)
+                .frame(height: 51)
+                .background(isEnabled ? Color.white : Color.white.opacity(0.2), in: Capsule())
+                .overlay {
+                    Capsule().strokeBorder(.white.opacity(isEnabled ? 0 : 0.1), lineWidth: 1)
+                }
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .padding(.horizontal, 11)
     }
 }

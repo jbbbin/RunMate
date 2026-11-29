@@ -44,7 +44,7 @@ final class RoomStore {
     @discardableResult
     func createGroup(name: String, pinAfterCreating: Bool) throws -> String {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, trimmed.count <= 20 else { throw RoomValidationError.invalidName }
+        guard !trimmed.isEmpty, trimmed.count <= 12 else { throw RoomValidationError.invalidName }
         let room = try JourneyRoom(
             id: UUID().uuidString,
             name: trimmed,
@@ -60,6 +60,39 @@ final class RoomStore {
         if pinAfterCreating { pinnedRoomID = room.id }
         persist()
         return room.id
+    }
+
+    /// 서버 초대 API가 연결되기 전, 초대 코드 진입 UI를 검증하기 위한 로컬 방입니다.
+    func joinPreviewGroup(inviteCode: String) throws {
+        let code = inviteCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard !code.isEmpty, code.count <= 12,
+              code.allSatisfy({ $0.isLetter || $0.isNumber }) else {
+            throw RoomValidationError.invalidInviteCode
+        }
+
+        let roomID = "joined-preview-\(code)"
+        if rooms.contains(where: { $0.id == roomID }) {
+            pin(roomID)
+            return
+        }
+
+        let room = try JourneyRoom(
+            id: roomID,
+            name: "초대받은 방",
+            kind: .group,
+            ownerID: "preview-host-\(code)",
+            members: [
+                RoomMember(id: "preview-host-\(code)", nickname: "방장"),
+                RoomMember(id: Self.previewUserID, nickname: "나")
+            ],
+            location: .seoul,
+            nextCheckpointName: "수원",
+            targetDistanceMeters: 30_000,
+            completedDistanceMeters: 0
+        )
+        rooms.append(room)
+        pinnedRoomID = room.id
+        persist()
     }
 
     private func persist() {

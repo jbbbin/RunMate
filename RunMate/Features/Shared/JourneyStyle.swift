@@ -53,14 +53,11 @@ struct JourneyProgressStyle: ProgressViewStyle {
 
 struct JourneyCheckpointCard: View {
     let room: JourneyRoom
+    let onStart: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 6) {
-                Image("PinnedJourneyIcon").resizable().frame(width: 15, height: 20)
-                    .accessibilityHidden(true)
-                Text(room.name).font(JourneyFont.bodyBold).lineLimit(1)
-            }
+            Text(room.name).font(JourneyFont.bodyBold).lineLimit(1)
             .foregroundStyle(Color.journeySecondaryText)
             .padding(.bottom, 20)
 
@@ -76,9 +73,12 @@ struct JourneyCheckpointCard: View {
             Text("\(room.targetDistanceMeters.journeyKilometers)km")
                 .font(JourneyFont.caption).foregroundStyle(Color.journeySecondaryText)
                 .frame(maxWidth: .infinity, alignment: .trailing).padding(.top, 6)
+
+            JourneyStartButton(action: onStart)
+                .padding(.top, 16)
         }
-        .padding(.horizontal, 20).padding(.top, 15).padding(.bottom, 10)
-        .frame(maxWidth: .infinity, minHeight: 179, alignment: .leading)
+        .padding(.horizontal, 20).padding(.top, 29).padding(.bottom, 21)
+        .frame(maxWidth: .infinity, minHeight: 273, alignment: .leading)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
         .environment(\.colorScheme, .dark)
         .overlay {
@@ -97,16 +97,18 @@ struct JourneyRunner: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Image("FriendRestingIcon").resizable().frame(width: 17, height: 18)
-                    .accessibilityHidden(true)
-                Text(runningFriends == 0 ? "지금 친구들은 휴식 중!" : "\(runningFriends)명의 친구가 달리는 중!")
-                    .font(JourneyFont.label).foregroundStyle(.white)
-                    .fixedSize(horizontal: false, vertical: true)
+            if runningFriends > 0 {
+                HStack(spacing: 10) {
+                    Image("FriendRestingIcon").resizable().frame(width: 17, height: 18)
+                        .accessibilityHidden(true)
+                    Text("\(runningFriends)명의 친구가 달리는 중!")
+                        .font(JourneyFont.label).foregroundStyle(.white)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, 16).padding(.vertical, 6)
+                .background(.white.opacity(0.2), in: Capsule())
+                .overlay { Capsule().strokeBorder(.white.opacity(0.3), lineWidth: 1) }
             }
-            .padding(.horizontal, 16).padding(.vertical, 6)
-            .background(.white.opacity(0.2), in: Capsule())
-            .overlay { Capsule().strokeBorder(.white.opacity(0.3), lineWidth: 1) }
 
             // PNG 캔버스 비율 대신 Figma 이미지 레이어의 225:219 비율로 표시합니다.
             Image("RunnerIdle").resizable().frame(width: 225, height: 219)
@@ -120,17 +122,17 @@ struct JourneyStartButton: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 12) {
-                Image("RunStartIcon").resizable().frame(width: 32, height: 33)
-                    .padding(27)
-                    .background(.ultraThinMaterial, in: Circle())
-                    .overlay { Circle().strokeBorder(.white.opacity(0.25), lineWidth: 1) }
-                Text("러닝 시작하기").font(JourneyFont.body).foregroundStyle(.white)
-            }
-            .contentShape(Rectangle())
+            Text("러닝 시작하기")
+                .font(JourneyFont.bodyBold)
+                .foregroundStyle(.black)
+                .frame(maxWidth: .infinity)
+                .frame(height: 55)
+                .background(.white, in: Capsule())
+                //.shadow(color: .black.opacity(0.25), radius: 1, x: 0, y: 4)
+                .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .environment(\.colorScheme, .dark)
+        .frame(maxWidth: .infinity)
         .accessibilityIdentifier("running.start")
     }
 }
