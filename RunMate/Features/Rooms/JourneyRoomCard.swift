@@ -7,16 +7,17 @@ struct JourneyRoomCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
-                if isPinned {
-                    Image("PinnedRoomIcon").resizable().frame(width: 15, height: 20)
-                        .accessibilityHidden(true)
-                }
                 Text(room.name).font(JourneyFont.labelBold).lineLimit(1)
                     .padding(.horizontal, 16).padding(.vertical, 5)
                     .background(.white.opacity(0.45), in: Capsule())
                 Spacer(minLength: 8)
                 if room.kind == .group {
                     Text("\(room.members.count) / \(room.capacity)명").font(JourneyFont.caption)
+                }
+                if isPinned {
+                    Image("PinnedRoomIcon").resizable().frame(width: 15, height: 20)
+                        .padding(.leading, 4)
+                        .accessibilityHidden(true)
                 }
             }
             .frame(minHeight: 28).padding(.bottom, 18)
