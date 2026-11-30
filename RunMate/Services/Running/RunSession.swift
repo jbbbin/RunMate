@@ -58,6 +58,8 @@ final class RunSession: Identifiable {
 
     /// 러닝이 끝났을 때 한 번 불립니다.
     @ObservationIgnored var onFinish: ((RunResult) -> Void)?
+    /// 워치가 달리기 시작하기 전(카운트다운 중)에 그만뒀을 때 불립니다. 결과 없이 화면을 닫으면 됩니다.
+    @ObservationIgnored var onCancel: (() -> Void)?
 
     private enum Measurer: Equatable {
         /// 아직 정해지지 않음(iPhone에서 시작해 준비·카운트다운 중).
@@ -218,6 +220,11 @@ final class RunSession: Identifiable {
             phase = .paused
             setDistance(status.distanceMeters)
         case .ended:
+            // 한 번도 달리지 않고 끝났다면 워치에서 카운트다운 중에 그만둔 것입니다.
+            guard startedAt != nil else {
+                cancelByWatch()
+                return
+            }
             setDistance(status.distanceMeters)
             finish(duration: status.elapsed)
         }
@@ -226,6 +233,10 @@ final class RunSession: Identifiable {
     /// 워치의 운동 세션이 끝났다는 시스템 신호. 보통은 그 전에 `ended` 상태가 먼저 옵니다.
     func remoteDidEnd() {
         guard measurer == .watch, !isFinished else { return }
+        guard startedAt != nil else {
+            cancelByWatch()
+            return
+        }
         Task { [weak self] in
             // 최종 값이 담긴 마지막 상태 메시지가 조금 늦게 올 수 있어 잠깐 기다립니다.
             try? await Task.sleep(for: .seconds(self?.timing.remoteEndGrace ?? 0))
@@ -284,6 +295,11 @@ final class RunSession: Identifiable {
     }
 
     // MARK: - 내부
+
+    private func cancelByWatch() {
+        cancel()
+        onCancel?()
+    }
 
     private func setDistance(_ meters: Double) {
         distanceMeters = max(meters, 0)
