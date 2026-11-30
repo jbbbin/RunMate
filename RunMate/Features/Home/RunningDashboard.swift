@@ -10,19 +10,17 @@ struct RunningDashboard: View {
         GeometryReader { geometry in
             if geometry.size.height >= 610 && dynamicTypeSize <= .xLarge {
                 VStack(spacing: 0) {
-                    JourneyCheckpointCard(room: room)
+                    JourneyCheckpointCard(room: room, onStart: onStart)
                     Spacer(minLength: 28)
                     JourneyRunner(room: room)
-                    Spacer(minLength: 20)
-                    JourneyStartButton(action: onStart).padding(.bottom, 24)
+                    Spacer(minLength: 24)
                 }
                 .padding(.horizontal, 26).padding(.top, 8)
             } else {
                 ScrollView {
                     VStack(spacing: 28) {
-                        JourneyCheckpointCard(room: room)
+                        JourneyCheckpointCard(room: room, onStart: onStart)
                         JourneyRunner(room: room)
-                        JourneyStartButton(action: onStart)
                     }
                     .padding(.horizontal, 26).padding(.top, 8).padding(.bottom, 24)
                 }

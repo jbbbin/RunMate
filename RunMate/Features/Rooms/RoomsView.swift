@@ -2,7 +2,9 @@ import SwiftUI
 
 struct RoomsView: View {
     @Environment(RoomStore.self) private var rooms
+    @State private var showsRoomOptions = false
     @State private var showsCreateRoom = false
+    @State private var showsJoinRoom = false
 
     var body: some View {
         NavigationStack {
@@ -23,7 +25,7 @@ struct RoomsView: View {
                             Button("러닝 탭에 고정", systemImage: "pin.fill") { rooms.pin(room.id) }
                         }
                     }
-                    Button { showsCreateRoom = true } label: {
+                    Button { showsRoomOptions = true } label: {
                         Image("AddRoomIcon").resizable().frame(width: 40, height: 42)
                             .frame(maxWidth: .infinity, minHeight: 79)
                             .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
@@ -42,7 +44,22 @@ struct RoomsView: View {
             .toolbarBackground(.hidden, for: .navigationBar)
             .toolbarColorScheme(.dark, for: .navigationBar)
             .sensoryFeedback(.selection, trigger: rooms.pinnedRoomID)
+            .navigationDestination(isPresented: $showsCreateRoom) {
+                CreateRoomView()
+            }
+            .navigationDestination(isPresented: $showsJoinRoom) {
+                JoinRoomView()
+            }
         }
-        .sheet(isPresented: $showsCreateRoom) { CreateRoomView() }
+        .sheet(isPresented: $showsRoomOptions) {
+            RoomAddOptionsSheet(
+                onCreateRoom: { showsCreateRoom = true },
+                onJoinRoom: { showsJoinRoom = true }
+            )
+            .presentationDetents([.height(428)])
+            .presentationDragIndicator(.visible)
+            .presentationCornerRadius(32)
+            .presentationBackground(Color(red: 17 / 255, green: 23 / 255, blue: 43 / 255).opacity(0.96))
+        }
     }
 }
