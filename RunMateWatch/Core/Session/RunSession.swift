@@ -8,6 +8,9 @@ import Observation
 /// → `end()` → `phase == .finished(summary)`로 "오늘의 기록" → 완료 탭 → `reset()`.
 /// 카운트다운 도중 취소하면 `reset()`을 불러 준비해 둔 세션을 버립니다.
 ///
+/// iPhone 앱과는 러닝 중에 상태를 주고받습니다(`RunLinkMessage`). 워치가 재는 값을 iPhone 러닝 화면이 그대로 보여 주고,
+/// iPhone에서 누른 일시정지·종료는 워치의 같은 버튼을 누른 것처럼 처리합니다. iPhone이 없어도 워치는 혼자 잽니다.
+///
 /// 측정 백엔드(`WorkoutProvider`)·저장소(`JourneyProgressStore`)·동기화(`RunSyncing`)는 주입받습니다.
 /// 앱에서는 `RunSession.live()`, 프리뷰에서는 `RunSession.preview(...)`를 쓰세요.
 @MainActor
@@ -66,6 +69,12 @@ final class RunSession {
     @ObservationIgnored private var isStarting = false
     /// `reset()`이 진행 중인 `prepare()`를 무효화하기 위한 세대 번호.
     @ObservationIgnored private var generation = 0
+    /// iPhone 앱에 알리는 이번 러닝의 번호. 준비할 때마다 새로 만듭니다.
+    @ObservationIgnored private var linkRunID = UUID()
+    /// iPhone 앱으로 보낸 상태 메시지의 일련번호.
+    @ObservationIgnored private var linkSequence = 0
+    /// iPhone 앱에 이번 러닝(카운트다운 포함)을 알린 적이 있는지.
+    @ObservationIgnored private var hasAnnouncedToCompanion = false
 
     init(
         provider: any WorkoutProvider,
@@ -80,6 +89,7 @@ final class RunSession {
         self.baseJourneyMeters = store.journeyDistanceMeters
         self.announcedIndex = JourneyRoute.currentIndex(atTotalMeters: store.journeyDistanceMeters)
         provider.onEvent = { [weak self] event in self?.handle(event) }
+        provider.finalCompanionMessage = { [weak self] result in self?.finalStatusData(for: result) }
     }
 
     // MARK: 화면이 부르는 동작
@@ -112,7 +122,17 @@ final class RunSession {
             return false
         }
         isPrepared = true
+        linkRunID = UUID()
+        linkSequence = 0
+        hasAnnouncedToCompanion = false
         return true
+    }
+
+    /// 카운트다운을 시작했음을 iPhone 앱에 알립니다. `prepare()`가 성공한 직후, 카운트다운 화면을 띄울 때 부릅니다.
+    /// iPhone 앱이 켜져 있으면 같은 숫자를 세는 화면이 뜹니다.
+    func announceCountdown(seconds: TimeInterval) {
+        guard phase == .idle, isPrepared else { return }
+        sendStatus(.countdown, countdownRemaining: seconds)
     }
 
     /// 측정을 시작합니다(카운트다운이 끝난 뒤). `prepare()`를 건너뛰었다면 먼저 수행합니다.
@@ -221,7 +241,11 @@ final class RunSession {
     func reset() {
         guard !isActive, !isStarting, !isEnding else { return }
         generation += 1
-        if isPrepared { provider.discard() }
+        if isPrepared {
+            // 카운트다운 중에 그만뒀다면 iPhone 화면도 닫히도록 알립니다.
+            if hasAnnouncedToCompanion { sendStatus(.ended) }
+            provider.discard()
+        }
         isPrepared = false
         phase = .idle
         failure = nil
@@ -248,6 +272,7 @@ final class RunSession {
             if phase == .paused {
                 phase = .running
                 haptics.play(.resume)
+                sendStatus(.running)
             } else if isStarting {
                 beginRunningIfNeeded()
             }
@@ -255,6 +280,7 @@ final class RunSession {
             guard phase == .running else { return }
             phase = .paused
             haptics.play(.pause)
+            sendStatus(.paused)
         case .stateChanged(.stopped):
             // 시스템이 세션을 끝냈습니다. 지금까지의 기록으로 마무리합니다.
             guard isActive, !isStarting, !isEnding else { return }
@@ -263,21 +289,84 @@ final class RunSession {
             guard isActive || isStarting, meters.isFinite, meters > distanceMeters else { return }
             distanceMeters = meters
             enqueueNewArrivals()
+            sendLiveStatus()
         case .heartRate(let bpm):
             guard isActive || isStarting, bpm.isFinite, bpm > 0 else { return }
             heartRate = bpm
+            sendLiveStatus()
         case .failed(let error):
             // 측정 도중 실패: 이유를 띄우고, 지금까지의 기록은 살려서 마무리합니다.
             guard isActive, !isStarting, !isEnding else { return }
             failure = error
             Task { await end() }
+        case .companionData(let data):
+            handleCompanionMessage(data)
         }
+    }
+
+    // MARK: iPhone 앱과 주고받기
+
+    /// iPhone 화면에서 누른 버튼을 워치의 같은 버튼을 누른 것처럼 처리합니다.
+    private func handleCompanionMessage(_ data: Data) {
+        guard case .command(let command) = RunLinkCodec.decode(data) else { return }
+        switch command {
+        case .pause: pause()
+        case .resume: resume()
+        case .end: Task { await end() }
+        }
+    }
+
+    /// 거리·심박이 바뀔 때마다 지금 상태를 보냅니다. (측정값은 몇 초에 한 번꼴로 들어옵니다.)
+    private func sendLiveStatus() {
+        switch phase {
+        case .running: sendStatus(.running)
+        case .paused: sendStatus(.paused)
+        case .idle, .finished: break
+        }
+    }
+
+    private func sendStatus(_ linkPhase: RunLinkStatus.Phase, countdownRemaining: TimeInterval? = nil) {
+        let status = makeStatus(
+            linkPhase,
+            countdownRemaining: countdownRemaining,
+            elapsed: provider.elapsedTime(at: Date()),
+            distanceMeters: distanceMeters
+        )
+        guard let data = RunLinkCodec.encode(.status(status)) else { return }
+        hasAnnouncedToCompanion = true
+        provider.sendToCompanion(data)
+    }
+
+    /// 러닝이 끝났을 때 iPhone 앱에 보낼 마지막 메시지. 요약 화면과 같은 값(거리는 큰 쪽, 시간은 초 단위로 버림)을 담습니다.
+    private func finalStatusData(for result: WorkoutResult) -> Data? {
+        let distance = result.distanceMeters.isFinite ? max(result.distanceMeters, distanceMeters) : distanceMeters
+        let duration = result.duration.isFinite ? Double(Int(max(result.duration, 0))) : 0
+        return RunLinkCodec.encode(.status(makeStatus(.ended, elapsed: duration, distanceMeters: distance)))
+    }
+
+    private func makeStatus(
+        _ linkPhase: RunLinkStatus.Phase,
+        countdownRemaining: TimeInterval? = nil,
+        elapsed: TimeInterval,
+        distanceMeters: Double
+    ) -> RunLinkStatus {
+        linkSequence += 1
+        return RunLinkStatus(
+            runID: linkRunID,
+            phase: linkPhase,
+            countdownRemaining: countdownRemaining,
+            elapsed: elapsed,
+            distanceMeters: distanceMeters,
+            heartRate: heartRate,
+            sequence: linkSequence
+        )
     }
 
     private func beginRunningIfNeeded() {
         guard phase == .idle else { return }
         phase = .running
         haptics.play(.start)
+        sendStatus(.running)
     }
 
     /// 누적 거리가 새로 넘은 체크포인트를 모두 대기열에 넣습니다.

@@ -25,6 +25,15 @@ protocol WorkoutProvider: AnyObject {
     func discard()
     /// `date` 시점의 운동 경과 시간(초). 일시정지 구간은 빠집니다. 시작 전에는 0.
     func elapsedTime(at date: Date) -> TimeInterval
+
+    // MARK: iPhone 앱과의 통로 (워크아웃 미러링)
+
+    /// 준비된 세션이 있는 동안 iPhone 앱으로 데이터를 보냅니다. 연결되어 있지 않으면 조용히 버립니다.
+    /// iPhone이 보낸 데이터는 `.companionData` 이벤트로 옵니다.
+    func sendToCompanion(_ data: Data)
+    /// `end()`가 최종 값을 구한 뒤, 세션을 닫기 직전에 불립니다. 돌려준 데이터를 iPhone 앱으로 마지막으로 보냅니다.
+    /// (세션을 닫으면 통로도 닫히므로, 최종 값은 이때만 보낼 수 있습니다.)
+    var finalCompanionMessage: (@MainActor (WorkoutResult) -> Data?)? { get set }
 }
 
 /// 측정 중 상태. 시스템이 바꾼 경우(워터락·버튼 동시 누름 일시정지 등)에도 이 값으로 전달됩니다.
@@ -43,6 +52,8 @@ enum WorkoutEvent: Equatable, Sendable {
     case heartRate(bpm: Double)
     /// 세션이 더 진행될 수 없는 오류.
     case failed(WorkoutError)
+    /// iPhone 앱이 보낸 데이터(일시정지·종료 같은 버튼 조작).
+    case companionData(Data)
 }
 
 /// `end()`가 돌려주는 최종 값입니다.

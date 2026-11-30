@@ -8,6 +8,9 @@ import Foundation
 @MainActor
 final class SimulatedWorkoutProvider: WorkoutProvider {
     var onEvent: (@MainActor (WorkoutEvent) -> Void)?
+    var finalCompanionMessage: (@MainActor (WorkoutResult) -> Data?)?
+    /// iPhone으로 보냈을 데이터를 순서대로 모아 둡니다. 실제로 보내지는 않으며 테스트에서 확인하는 용도입니다.
+    private(set) var sentToCompanion: [Data] = []
 
     private enum State { case idle, prepared, running, paused, stopped }
 
@@ -83,7 +86,7 @@ final class SimulatedWorkoutProvider: WorkoutProvider {
         stopTicker()
         state = .idle
         let finishedAt = Date()
-        return WorkoutResult(
+        let result = WorkoutResult(
             distanceMeters: distance(at: simulatedElapsed),
             duration: simulatedElapsed,
             // 배속 중에는 시뮬레이션 시간이 실제보다 길므로, 시작 시각을 과거로 당겨 기록이 모순되지 않게 합니다.
@@ -91,6 +94,18 @@ final class SimulatedWorkoutProvider: WorkoutProvider {
             finishedAt: finishedAt,
             averageHeartRate: heartRateCount > 0 ? heartRateSum / Double(heartRateCount) : nil
         )
+        if let data = finalCompanionMessage?(result) { sentToCompanion.append(data) }
+        return result
+    }
+
+    func sendToCompanion(_ data: Data) {
+        guard state != .idle else { return }
+        sentToCompanion.append(data)
+    }
+
+    /// iPhone 앱이 데이터를 보낸 것처럼 흉내 냅니다(테스트용).
+    func simulateCompanionData(_ data: Data) {
+        onEvent?(.companionData(data))
     }
 
     func discard() {

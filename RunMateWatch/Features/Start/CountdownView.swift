@@ -12,6 +12,8 @@ struct CountdownView: View {
     @State private var hasFinished = false
 
     private static let beats = 3
+    /// 카운트다운 전체 길이(초). 숫자 하나에 1초씩입니다.
+    static let duration = TimeInterval(beats)
 
     var body: some View {
         ZStack {

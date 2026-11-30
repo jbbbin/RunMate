@@ -4,6 +4,8 @@ import SwiftUI
 /// 러닝 중/종료 여부는 `RunSession.phase`가 유일한 기준이고, 카운트다운만 화면 쪽 상태입니다.
 struct RootView: View {
     @Environment(RunSession.self) private var session
+    /// iPhone 앱이 보낸 "러닝 시작" 요청함.
+    @State private var startRequests = PhoneStartRequests.shared
     @State private var isCountingDown = RootView.startsInCountdown
     @State private var isPreparing = false
     /// 화면이 바뀔 때마다 1씩 늘려, 새 화면이 이전 화면 위에서 나타나게 합니다.
@@ -37,6 +39,8 @@ struct RootView: View {
         .animation(.easeInOut(duration: screenTransitionDuration), value: screen.id)
         .animation(.easeInOut(duration: 0.3), value: session.pendingArrival)
         .onChange(of: screen.id) { screenOrder += 1 }
+        // iPhone에서 시작 버튼을 누르면 워치 앱이 깨어나 여기로 옵니다. 앱이 막 켜진 경우도 받도록 처음에도 확인합니다.
+        .onChange(of: startRequests.count, initial: true) { handlePhoneStartRequest() }
         .alert(
             failureTitle,
             isPresented: Binding(
@@ -110,6 +114,23 @@ struct RootView: View {
             let ready = await session.prepare()
             isPreparing = false
             isCountingDown = ready
+            // iPhone 앱도 같은 숫자를 세도록 알립니다.
+            if ready { session.announceCountdown(seconds: CountdownView.duration) }
+        }
+    }
+
+    /// iPhone에서 온 시작 요청을 START를 누른 것처럼 처리합니다. 이미 달리는 중이면 아무 일도 하지 않습니다.
+    private func handlePhoneStartRequest() {
+        guard startRequests.takePending() else { return }
+        switch screen {
+        case .start:
+            beginCountdown()
+        case .summary:
+            // 지난 기록 화면이 떠 있었다면 닫고 새로 시작합니다.
+            session.reset()
+            beginCountdown()
+        case .countdown, .running:
+            break
         }
     }
 
