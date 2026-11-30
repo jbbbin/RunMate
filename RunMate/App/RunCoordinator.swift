@@ -61,6 +61,10 @@ final class RunCoordinator {
         run.onFinish = { [weak self] result in
             self?.records.runDidFinish(result, journey: journey)
         }
+        run.onCancel = { [weak self, weak run] in
+            guard let self, self.activeRun === run else { return }
+            self.close()
+        }
         records.runDidStart(journey: journey)
         return run
     }
