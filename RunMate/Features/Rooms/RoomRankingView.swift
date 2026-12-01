@@ -104,22 +104,16 @@ struct RoomRankingView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("랭킹 기간", selection: $selectedPeriod) {
-                ForEach(RankingPeriod.allCases) { period in
-                    Text(period.rawValue).tag(period)
-                }
-            }
-            .pickerStyle(.segmented)
-            .tint(Color(red: 0, green: 45 / 255, blue: 233 / 255))
-            .padding(.horizontal, 16)
-            .padding(.top, 20)
-            .padding(.bottom, 8)
-            .onChange(of: selectedPeriod) { _, _ in periodOffset = 0 }
+            periodSelector
+                .padding(.horizontal, 16)
+                .padding(.top, 20)
+                .padding(.bottom, 8)
+                .onChange(of: selectedPeriod) { _, _ in periodOffset = 0 }
 
             ScrollView {
                 VStack(spacing: 0) {
-                    if let rankedMembers {
-                        RankingPodium(members: Array(rankedMembers.prefix(3)))
+                    if let rankedMembers, let leader = rankedMembers.first {
+                        RankingLeader(nickname: leader.member.nickname)
                     } else {
                         ContentUnavailableView(
                             "기간별 랭킹을 불러올 수 없어요",
@@ -127,12 +121,12 @@ struct RoomRankingView: View {
                             description: Text("방 멤버의 러닝 기록 연동이 필요해요.")
                         )
                         .foregroundStyle(.white)
-                        .frame(height: 312)
+                        .frame(height: 307)
                         .frame(maxWidth: .infinity)
                     }
 
                     periodControls
-                        .padding(.top, 13)
+                        .padding(.top, 18)
                         .padding(.bottom, 20)
 
                     if let rankedMembers {
@@ -158,11 +152,12 @@ struct RoomRankingView: View {
                 Button { dismiss() } label: {
                     Image(systemName: "chevron.left")
                         .font(.system(size: 20, weight: .semibold))
-                        .frame(width: 32, height: 32)
+                        .foregroundStyle(.black)
+                        .frame(width: 48, height: 48)
+                        .background(Color(white: 0.72), in: Circle())
+                        .overlay { Circle().strokeBorder(.white.opacity(0.2), lineWidth: 1) }
                 }
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.circle)
-                .tint(.white.opacity(0.62))
+                .buttonStyle(.plain)
                 .accessibilityLabel("뒤로")
             }
             ToolbarItem(placement: .principal) {
@@ -172,6 +167,34 @@ struct RoomRankingView: View {
                     .lineLimit(1)
             }
         }
+    }
+
+    private var periodSelector: some View {
+        HStack(spacing: 0) {
+            ForEach(RankingPeriod.allCases) { period in
+                Button {
+                    selectedPeriod = period
+                } label: {
+                    Text(period.rawValue)
+                        .font(.custom("Pretendard-SemiBold", size: 14, relativeTo: .subheadline))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 28)
+                        .background {
+                            if selectedPeriod == period {
+                                Capsule().fill(Color(red: 0, green: 45 / 255, blue: 233 / 255))
+                            }
+                        }
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selectedPeriod == period ? .isSelected : [])
+            }
+        }
+        .padding(2)
+        .frame(height: 32)
+        .background(Color(red: 20 / 255, green: 27 / 255, blue: 60 / 255), in: Capsule())
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("랭킹 기간")
     }
 
     private var periodControls: some View {
@@ -227,79 +250,75 @@ struct RoomRankingView: View {
     }
 }
 
-private struct RankingPodium: View {
-    let members: [RankedRoomMember]
+private struct RankingLeader: View {
+    let nickname: String
+
+    private enum Layout {
+        static let height: CGFloat = 307
+        static let characterTop: CGFloat = 61
+        static let characterSlot = CGSize(width: 196, height: 191)
+        // 투명 여백을 포함한 RankingWinner 캔버스 너비입니다. 키우면 캐릭터가 커집니다.
+        static let characterWidth: CGFloat = 422
+        // 왕관만 조정합니다. offset을 줄이면 모자 위에서 더 높이 올라갑니다.
+        static let crownWidth: CGFloat = 43
+        static let crownFontSize: CGFloat = 34
+        static let crownOffsetY: CGFloat = -10
+        static let nicknameTopSpacing: CGFloat = 11
+    }
 
     var body: some View {
         GeometryReader { geometry in
-            HStack(alignment: .bottom, spacing: 0) {
-                podiumPlace(rank: 2, imageName: "RunnerIdle", characterSize: CGSize(width: 124, height: 120), pedestalSize: CGSize(width: 75, height: 91))
-                    .frame(maxWidth: .infinity)
-                podiumPlace(rank: 1, imageName: "RankingWinner", characterSize: CGSize(width: 153, height: 149), pedestalSize: CGSize(width: 79, height: 127))
-                    .frame(maxWidth: .infinity)
-                podiumPlace(rank: 3, imageName: "RunnerIdle", characterSize: CGSize(width: 124, height: 120), pedestalSize: CGSize(width: 69, height: 69))
-                    .frame(maxWidth: .infinity)
-            }
-            .frame(height: 312, alignment: .bottom)
-            .background {
-                Image("SeoulRunning")
-                    .resizable()
-                    .frame(width: geometry.size.width, height: geometry.size.width * 3200 / 1500)
-                    .offset(y: -geometry.size.width * 359 / 402)
-                    .overlay {
-                        LinearGradient(
-                            colors: [Color(red: 6 / 255, green: 13 / 255, blue: 46 / 255), .clear, .clear, Color(red: 6 / 255, green: 13 / 255, blue: 46 / 255)],
-                            startPoint: .top, endPoint: .bottom
-                        )
-                    }
-                    .frame(height: 312, alignment: .top)
-                    .clipped()
-            }
-        }
-        .frame(height: 312)
-        .accessibilityElement(children: .contain)
-    }
-
-    @ViewBuilder
-    private func podiumPlace(rank: Int, imageName: String, characterSize: CGSize, pedestalSize: CGSize) -> some View {
-        if let item = members.first(where: { $0.rank == rank }) {
             VStack(spacing: 0) {
-                Image(imageName)
+                Image("RankingWinner")
                     .resizable()
-                    .scaledToFill()
-                    .frame(width: characterSize.width, height: characterSize.height)
+                    .scaledToFit()
+                    .frame(width: Layout.characterWidth,
+                           height: Layout.characterWidth * 1080 / 1920)
+                    .frame(width: Layout.characterSlot.width, height: Layout.characterSlot.height)
                     .clipped()
                     .overlay(alignment: .top) {
-                        if rank == 1 {
-                            Text("👑")
-                                .font(.system(size: 34))
-                                .offset(y: -12)
-                                .accessibilityHidden(true)
-                        }
+                        Text("👑")
+                            .font(.system(size: Layout.crownFontSize))
+                            .frame(width: Layout.crownWidth, height: 44)
+                            .offset(y: Layout.crownOffsetY)
+                            .accessibilityHidden(true)
                     }
-                Text(item.member.nickname)
-                    .font(JourneyFont.bodyBold)
+                    .padding(.top, Layout.characterTop)
+
+                Text(nickname)
+                    .font(.custom("Pretendard-SemiBold", size: 20, relativeTo: .title3))
                     .foregroundStyle(.white)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
-                    .padding(.top, 6)
-                    .frame(width: pedestalSize.width - 8)
-                    .frame(width: pedestalSize.width, height: pedestalSize.height, alignment: .top)
-                    .background {
-                        Rectangle()
-                            .fill(LinearGradient(
-                                colors: [Color(red: 249 / 255, green: 208 / 255, blue: 23 / 255),
-                                         Color(red: 1, green: 249 / 255, blue: 224 / 255),
-                                         Color(red: 147 / 255, green: 123 / 255, blue: 14 / 255),
-                                         Color(red: 195 / 255, green: 162 / 255, blue: 14 / 255)],
-                                startPoint: .topLeading, endPoint: .bottomTrailing
-                            ))
+                    .padding(.top, Layout.nicknameTopSpacing)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: Layout.height, alignment: .top)
+            .background {
+                Image("SeoulRunning")
+                    .resizable()
+                    .frame(width: geometry.size.width,
+                           height: geometry.size.width * 3200 / 1500)
+                    .offset(y: -geometry.size.width * 359 / 402)
+                    .frame(width: geometry.size.width, height: Layout.height, alignment: .top)
+                    .clipped()
+                    .overlay {
+                        Color.black.opacity(0.2)
+                        LinearGradient(
+                            stops: [
+                                .init(color: Color(red: 6 / 255, green: 13 / 255, blue: 46 / 255), location: 0),
+                                .init(color: .clear, location: 0.3125),
+                                .init(color: .clear, location: 0.71635),
+                                .init(color: Color(red: 6 / 255, green: 13 / 255, blue: 46 / 255), location: 1)
+                            ],
+                            startPoint: .top, endPoint: .bottom
+                        )
                     }
             }
-            .accessibilityLabel("\(rank)위 \(item.member.nickname)")
-        } else {
-            Color.clear.frame(width: characterSize.width, height: 1)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("1위 \(nickname)")
         }
+        .frame(height: Layout.height)
     }
 }
 
@@ -394,6 +413,14 @@ private enum RankingPreview {
 #Preview("3명 · 일간") {
     let room = RankingPreview.room(count: 3)
     NavigationStack { RoomRankingView(room: room, records: RankingPreview.records(for: room), referenceDate: RankingPreview.date, initialPeriod: .daily) }
+}
+#Preview("4명 · 주간") {
+    let room = RankingPreview.room(count: 4)
+    NavigationStack { RoomRankingView(room: room, records: RankingPreview.records(for: room), referenceDate: RankingPreview.date) }
+}
+#Preview("5명 · 주간") {
+    let room = RankingPreview.room(count: 5)
+    NavigationStack { RoomRankingView(room: room, records: RankingPreview.records(for: room), referenceDate: RankingPreview.date) }
 }
 #Preview("6명 · 월간") {
     let room = RankingPreview.room(count: 6)
