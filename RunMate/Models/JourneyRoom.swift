@@ -21,6 +21,9 @@ struct RoomMember: Codable, Identifiable, Equatable {
     let id: String
     let nickname: String
     var isRunning = false
+    /// 방 멤버별 누적 거리와 현재 러닝 시작 시각. 서버 연동 전에는 nil일 수 있습니다.
+    var distanceMeters: Double? = nil
+    var runningStartedAt: Date? = nil
 }
 
 /// 한 사용자는 여러 방에 참여할 수 있습니다. 핀은 방 공통 속성이 아닌 사용자별 선택입니다.

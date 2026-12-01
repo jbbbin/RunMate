@@ -11,18 +11,29 @@ struct RoomsView: View {
             ScrollView {
                 LazyVStack(spacing: 22) {
                     ForEach(rooms.rooms) { room in
-                        Button {
-                            withAnimation(.easeInOut(duration: 0.2)) { rooms.pin(room.id) }
-                        } label: {
-                            JourneyRoomCard(room: room, isPinned: rooms.pinnedRoomID == room.id)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("\(room.name), \(room.location.name), \(room.members.count)명")
-                        .accessibilityValue(rooms.pinnedRoomID == room.id ? "러닝 탭에 고정됨" : "고정되지 않음")
-                        .accessibilityHint("두 번 탭하여 러닝 탭에 고정")
-                        .accessibilityIdentifier("rooms.pin.\(room.id)")
-                        .contextMenu {
-                            Button("러닝 탭에 고정", systemImage: "pin.fill") { rooms.pin(room.id) }
+                        if room.kind == .group {
+                            NavigationLink {
+                                GroupRoomView(room: room)
+                            } label: {
+                                JourneyRoomCard(room: room, isPinned: rooms.pinnedRoomID == room.id)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("\(room.name), \(room.location.name), \(room.members.count)명, 방 보기")
+                            .contextMenu {
+                                Button("러닝 탭에 고정", systemImage: "pin.fill") { rooms.pin(room.id) }
+                            }
+                        } else {
+                            NavigationLink {
+                                SingleRoomView(room: room)
+                            } label: {
+                                JourneyRoomCard(room: room, isPinned: rooms.pinnedRoomID == room.id)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("\(room.name), \(room.location.name), 개인 방 보기")
+                            .accessibilityIdentifier("rooms.personal.\(room.id)")
+                            .contextMenu {
+                                Button("러닝 탭에 고정", systemImage: "pin.fill") { rooms.pin(room.id) }
+                            }
                         }
                     }
                     Button { showsRoomOptions = true } label: {
