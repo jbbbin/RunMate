@@ -42,6 +42,8 @@ struct JourneyRoomCard: View {
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 16))
+        // 배경 이미지가 카드보다 훨씬 크게 배치되어, 잘라내기만으로는 옆 카드로 가야 할 터치까지 받아 버립니다.
+        .contentShape(RoundedRectangle(cornerRadius: 16))
         .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(.white.opacity(0.25), lineWidth: 1) }
         .shadow(color: .black.opacity(0.25), radius: 10, y: 12)
     }
