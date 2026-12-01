@@ -2,9 +2,17 @@ import SwiftUI
 
 struct GroupRoomView: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var showsSettingsNotice = false
+    @Environment(RoomStore.self) private var rooms: RoomStore?
 
-    let room: JourneyRoom
+    private let initialRoom: JourneyRoom
+
+    init(room: JourneyRoom) {
+        initialRoom = room
+    }
+
+    private var room: JourneyRoom {
+        rooms?.rooms.first(where: { $0.id == initialRoom.id }) ?? initialRoom
+    }
 
     private let columns = [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]
 
@@ -77,19 +85,18 @@ struct GroupRoomView: View {
                         .frame(width: 32, height: 32)
                 }
                 .accessibilityLabel("방 공유")
-                Button { showsSettingsNotice = true } label: {
+                NavigationLink {
+                    RoomSettingsView(room: room, inviteCode: nil,
+                                     showsInviteCode: true, showsLeaveButton: true)
+                } label: {
                     Image(systemName: "gearshape")
                         .frame(width: 32, height: 32)
                 }
                 .accessibilityLabel("방 설정")
+                .accessibilityIdentifier("groupRoom.settings")
             }
         }
         .tint(.white)
-        .alert("방 설정 준비 중", isPresented: $showsSettingsNotice) {
-            Button("확인", role: .cancel) {}
-        } message: {
-            Text("방 설정 화면은 아직 연결되지 않았어요.")
-        }
     }
 
     private var progressCard: some View {
