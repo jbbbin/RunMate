@@ -80,11 +80,14 @@ struct GroupRoomView: View {
                     .lineLimit(1)
             }
             ToolbarItemGroup(placement: .topBarTrailing) {
-                ShareLink(item: "RunMate에서 \(room.name) 방에 함께 달려요!") {
+                NavigationLink {
+                    RoomRouteView(room: room)
+                } label: {
                     Image(systemName: "point.bottomleft.forward.to.point.topright.scurvepath")
                         .frame(width: 32, height: 32)
                 }
-                .accessibilityLabel("방 공유")
+                .accessibilityLabel("여정 루트")
+                .accessibilityIdentifier("groupRoom.route")
                 NavigationLink {
                     RoomSettingsView(room: room, inviteCode: nil,
                                      showsInviteCode: true, showsLeaveButton: true)

@@ -90,9 +90,11 @@ struct RoomSettingsView: View {
                 .accessibilityIdentifier("roomSettings.leave")
                 .alert("정말로 방을 나가시겠습니까?", isPresented: $showsLeaveConfirmation) {
                     Button("아니요") {}
+                        .keyboardShortcut(.defaultAction)
                     Button("네", role: .destructive) { leaveRoom() }
                     Button("취소", role: .cancel) {}
                 }
+                .tint(Color(red: 0, green: 45 / 255, blue: 233 / 255))
             }
         }
         // 키보드가 나타나도 하단 버튼은 기존 화면 위치에 남아 키보드 뒤로 가립니다.
