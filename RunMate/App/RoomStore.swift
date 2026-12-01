@@ -41,6 +41,24 @@ final class RoomStore {
         persist()
     }
 
+    /// 서버 방 수정 API가 연결되기 전, 이 기기의 로컬 방 목록만 변경합니다.
+    func renameRoom(_ roomID: String, to name: String) throws {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.count <= 12 else { throw RoomValidationError.invalidName }
+        guard let index = rooms.firstIndex(where: { $0.id == roomID }) else {
+            throw RoomStoreError.roomNotFound
+        }
+        let room = rooms[index]
+        rooms[index] = try JourneyRoom(
+            id: room.id, name: trimmed, kind: room.kind, ownerID: room.ownerID,
+            members: room.members, location: room.location,
+            nextCheckpointName: room.nextCheckpointName,
+            targetDistanceMeters: room.targetDistanceMeters,
+            completedDistanceMeters: room.completedDistanceMeters
+        )
+        persist()
+    }
+
     @discardableResult
     func createGroup(name: String, pinAfterCreating: Bool) throws -> String {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -129,4 +147,10 @@ final class RoomStore {
             return []
         }
     }
+}
+
+private enum RoomStoreError: LocalizedError {
+    case roomNotFound
+
+    var errorDescription: String? { "방을 찾을 수 없어요." }
 }
