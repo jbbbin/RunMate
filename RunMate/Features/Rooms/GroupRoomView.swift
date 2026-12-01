@@ -19,7 +19,7 @@ struct GroupRoomView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
-                progressCard
+                RoomCheckpointProgressCard(room: room)
                     .padding(.bottom, 29)
 
                 HStack {
@@ -102,7 +102,13 @@ struct GroupRoomView: View {
         .tint(.white)
     }
 
-    private var progressCard: some View {
+}
+
+/// 그룹 방과 개인 방이 같은 체크포인트 진행 상태를 표시합니다.
+struct RoomCheckpointProgressCard: View {
+    let room: JourneyRoom
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(room.location.name)
                 .font(.custom("Pretendard-Bold", size: 24, relativeTo: .title2))
@@ -118,7 +124,7 @@ struct GroupRoomView: View {
 
             Spacer(minLength: 0)
             ProgressView(value: room.progress)
-                .progressViewStyle(GroupRoomProgressStyle())
+                .progressViewStyle(RoomCheckpointProgressStyle())
                 .accessibilityLabel("다음 체크포인트까지의 진행률")
         }
         .foregroundStyle(.white)
@@ -143,7 +149,7 @@ struct GroupRoomView: View {
     }
 }
 
-private struct GroupRoomProgressStyle: ProgressViewStyle {
+private struct RoomCheckpointProgressStyle: ProgressViewStyle {
     func makeBody(configuration: Configuration) -> some View {
         GeometryReader { geometry in
             ZStack(alignment: .leading) {
