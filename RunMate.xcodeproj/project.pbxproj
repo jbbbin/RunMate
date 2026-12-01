@@ -22,7 +22,6 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Resources/Info.plist,
-				Resources/RunMate.entitlements,
 			);
 			target = A10000000000000000000002 /* RunMate */;
 		};
