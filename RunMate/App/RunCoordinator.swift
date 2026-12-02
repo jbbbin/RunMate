@@ -15,6 +15,7 @@ final class RunCoordinator {
 
     /// 러닝의 시작·끝을 서버에 알리는 자리. 서버 작업이 끝나면 실제 구현으로 바꿉니다.
     @ObservationIgnored var records: RunRecordSyncing = NoRunRecordSync()
+    @ObservationIgnored private var onCheckpointReached: ((String, UUID) -> Void)?
 
     @ObservationIgnored private let link: WatchRunLinking
     @ObservationIgnored private let makeTracker: @MainActor () -> RunDistanceTracking
@@ -58,6 +59,8 @@ final class RunCoordinator {
 
     private func makeRun(journey: RunJourney) -> RunSession {
         let run = RunSession(journey: journey, tracker: makeTracker(), link: link, timing: timing)
+        let runID = run.id
+        run.onCheckpointReached = { [weak self] name in self?.onCheckpointReached?(name, runID) }
         run.onFinish = { [weak self] result in
             self?.records.runDidFinish(result, journey: journey)
         }
@@ -93,11 +96,15 @@ extension RunCoordinator {
         #if DEBUG
         if let debug = RunDebugLaunch.coordinator(currentJourney: currentJourney) { return debug }
         #endif
-        return RunCoordinator(
+        let coordinator = RunCoordinator(
             link: HealthKitWatchRunLink(),
             makeTracker: { LocationRunTracker() },
             currentJourney: currentJourney
         )
+        coordinator.onCheckpointReached = { name, runID in
+            Task { await ProfileNotifications.postMilestone(name, runID: runID) }
+        }
+        return coordinator
     }
 }
 

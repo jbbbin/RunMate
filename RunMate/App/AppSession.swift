@@ -12,6 +12,7 @@ final class AppSession {
 
     private let auth = AuthService()
     private let firestore = FirestoreService()
+    private let storage = StorageService()
     private var didRestore = false
 
     var isFirebaseReady: Bool { FirebaseConfiguration.isReady }
@@ -58,6 +59,37 @@ final class AppSession {
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    func updateProfile(nickname: String, photoChange: ProfilePhotoChange) async throws {
+        guard !isBusy, userID != nil else { throw AppError.signInRequired }
+        isBusy = true
+        defer { isBusy = false }
+
+        let existing: UserProfile?
+        if let profile {
+            existing = profile
+        } else {
+            existing = try await firestore.fetchProfile()
+        }
+        var updated = existing ?? UserProfile(nickname: nickname)
+        updated.nickname = nickname
+        switch photoChange {
+        case .unchanged:
+            break
+        case .replace(let jpegData):
+            updated.profileImageURL = try await storage.uploadProfileImage(jpegData: jpegData)
+        case .remove:
+            try await storage.deleteProfileImage()
+            updated.profileImageURL = nil
+        }
+
+        if existing == nil {
+            try await firestore.saveProfile(updated)
+        } else {
+            try await firestore.updateProfile(updated, photoChange: photoChange)
+        }
+        profile = updated
     }
 
     private func loadData() async throws {

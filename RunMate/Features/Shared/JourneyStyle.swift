@@ -55,18 +55,25 @@ struct JourneyCheckpointCard: View {
     let room: JourneyRoom
     let onStart: () -> Void
 
+    private var showsRoomName: Bool { room.kind == .group }
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 16) }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(room.name).font(JourneyFont.bodyBold).lineLimit(1)
-            .foregroundStyle(Color.journeySecondaryText)
-            .padding(.bottom, 20)
+            if showsRoomName {
+                Text(room.name)
+                    .font(JourneyFont.bodyBold)
+                    .lineLimit(1)
+                    .foregroundStyle(Color.journeySecondaryText)
+                    .padding(.bottom, 14)
+            }
 
             Text("다음 체크포인트, \(Text("\(room.nextCheckpointName)까지").font(JourneyFont.bodyBold).foregroundStyle(.white))")
                 .font(JourneyFont.body)
                 .foregroundStyle(Color.journeySecondaryText)
             Text("\(room.remainingDistanceMeters.journeyKilometers)Km")
                 .font(JourneyFont.distance).foregroundStyle(.white).monospacedDigit()
-                .padding(.top, 4).padding(.bottom, 8)
+                .padding(.top, 8).padding(.bottom, 8)
             ProgressView(value: room.progress)
                 .progressViewStyle(JourneyProgressStyle())
                 .accessibilityLabel("다음 체크포인트까지의 진행률")
@@ -75,15 +82,18 @@ struct JourneyCheckpointCard: View {
                 .frame(maxWidth: .infinity, alignment: .trailing).padding(.top, 6)
 
             JourneyStartButton(action: onStart)
-                .padding(.top, 16)
+                .padding(.top, showsRoomName ? 16 : 13)
         }
-        .padding(.horizontal, 20).padding(.top, 29).padding(.bottom, 21)
-        .frame(maxWidth: .infinity, minHeight: 273, alignment: .leading)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
+        .padding(.horizontal, 20)
+        .padding(.top, showsRoomName ? 29 : 32)
+        .padding(.bottom, showsRoomName ? 22 : 24)
+        .frame(maxWidth: .infinity, minHeight: showsRoomName ? 273 : 241, alignment: .topLeading)
+        .background {
+            shape.fill(.ultraThinMaterial)
+                .overlay { shape.fill(.black.opacity(0.1)) }
+        }
         .environment(\.colorScheme, .dark)
-        .overlay {
-            RoundedRectangle(cornerRadius: 16).strokeBorder(.white.opacity(0.2), lineWidth: 1)
-        }
+        .overlay { shape.strokeBorder(.white.opacity(0.25), lineWidth: 1) }
     }
 }
 
@@ -99,20 +109,23 @@ struct JourneyRunner: View {
         VStack(spacing: 0) {
             if runningFriends > 0 {
                 HStack(spacing: 10) {
-                    Image("FriendRestingIcon").resizable().frame(width: 17, height: 18)
+                    Image("FriendRestingIcon").resizable().frame(width: 16.8, height: 17.57)
                         .accessibilityHidden(true)
-                    Text("\(runningFriends)명의 친구가 달리는 중!")
+                    Text("친구 \(Text("\(runningFriends)명").font(JourneyFont.labelBold))이 러닝 중")
                         .font(JourneyFont.label).foregroundStyle(.white)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.horizontal, 16).padding(.vertical, 6)
+                .frame(minWidth: 167, minHeight: 30)
                 .background(.white.opacity(0.2), in: Capsule())
-                .overlay { Capsule().strokeBorder(.white.opacity(0.3), lineWidth: 1) }
+                .overlay { Capsule().strokeBorder(.white.opacity(0.22), lineWidth: 1) }
+            } else {
+                Spacer().frame(height: 30)
             }
 
-            // PNG 캔버스 비율 대신 Figma 이미지 레이어의 225:219 비율로 표시합니다.
-            Image("RunnerIdle").resizable().frame(width: 225, height: 219)
-                .accessibilityLabel("휴식 중인 러너 캐릭터")
+            Image("OnboardingRunnerLime").resizable()
+                .frame(width: 205, height: 205 * 623 / 618)
+                .accessibilityHidden(true)
         }
     }
 }
@@ -125,10 +138,10 @@ struct JourneyStartButton: View {
             Text("러닝 시작하기")
                 .font(JourneyFont.bodyBold)
                 .foregroundStyle(.black)
+                .padding(.vertical, 10)
                 .frame(maxWidth: .infinity)
-                .frame(height: 55)
-                .background(.white, in: Capsule())
-                //.shadow(color: .black.opacity(0.25), radius: 1, x: 0, y: 4)
+                .frame(minHeight: 55)
+                .background(Color(red: 217.0 / 255, green: 246.0 / 255, blue: 122.0 / 255), in: Capsule())
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
