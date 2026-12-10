@@ -18,6 +18,19 @@ struct FirestoreService {
         try await Firestore.firestore().collection("users").document(userID).setData(data, merge: true)
     }
 
+    func updateProfile(_ profile: UserProfile, photoChange: ProfilePhotoChange) async throws {
+        let userID = try auth.requireUserID()
+        var fields: [String: Any] = ["nickname": profile.nickname]
+        switch photoChange {
+        case .unchanged: break
+        case .replace:
+            fields["profileImageURL"] = profile.profileImageURL?.absoluteString
+        case .remove:
+            fields["profileImageURL"] = FieldValue.delete()
+        }
+        try await Firestore.firestore().collection("users").document(userID).updateData(fields)
+    }
+
     func fetchRunRecords() async throws -> [RunRecord] {
         let userID = try auth.requireUserID()
         let snapshot = try await Firestore.firestore()

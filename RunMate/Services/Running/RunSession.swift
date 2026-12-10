@@ -58,6 +58,7 @@ final class RunSession: Identifiable {
 
     /// 러닝이 끝났을 때 한 번 불립니다.
     @ObservationIgnored var onFinish: ((RunResult) -> Void)?
+    @ObservationIgnored var onCheckpointReached: ((String) -> Void)?
     /// 워치가 달리기 시작하기 전(카운트다운 중)에 그만뒀을 때 불립니다. 결과 없이 화면을 닫으면 됩니다.
     @ObservationIgnored var onCancel: (() -> Void)?
 
@@ -308,6 +309,7 @@ final class RunSession: Identifiable {
               let name = journey.nextCheckpointName else { return }
         passedCheckpointName = name
         arrivedCheckpointName = name
+        onCheckpointReached?(name)
     }
 
     private func finish(duration: TimeInterval) {
