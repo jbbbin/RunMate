@@ -295,7 +295,7 @@ private struct RankingLeader: View {
             .frame(maxWidth: .infinity)
             .frame(height: Layout.height, alignment: .top)
             .background {
-                Image("SeoulRunning")
+                Image("SEOUL")
                     .resizable()
                     .frame(width: geometry.size.width,
                            height: geometry.size.width * 3200 / 1500)

@@ -204,6 +204,7 @@
 				CODE_SIGN_ENTITLEMENTS = RunMate/Resources/RunMate.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = RunMate/Resources/Info.plist;
@@ -242,6 +243,7 @@
 				CODE_SIGN_ENTITLEMENTS = RunMate/Resources/RunMate.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = RunMate/Resources/Info.plist;
