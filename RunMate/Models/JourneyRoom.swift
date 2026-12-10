@@ -6,8 +6,8 @@ enum JourneyLocation: String, Codable, CaseIterable, Identifiable {
 
     var id: String { rawValue }
     var name: String { self == .seoul ? "서울" : "수원" }
-    var runningImage: String { self == .seoul ? "SeoulRunning" : "Suwon" }
-    var roomImage: String { self == .seoul ? "SeoulRooms" : "Suwon" }
+    var runningImage: String { self == .seoul ? "SEOUL" : "SUWON" }
+    var roomImage: String { self == .seoul ? "SEOUL" : "SUWON" }
 }
 
 enum JourneyRoomKind: String, Codable {

@@ -29,7 +29,7 @@ struct CreateRoomView: View {
 
     var body: some View {
         ZStack {
-            JourneyBackground(imageName: "SeoulRooms", dimmed: true)
+            JourneyBackground(imageName: "SEOUL", dimmed: true)
 
             VStack(spacing: 0) {
                 Spacer().frame(height: 142)

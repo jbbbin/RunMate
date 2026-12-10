@@ -40,6 +40,7 @@ struct JourneyRoomCard: View {
                 }
                 .frame(width: geometry.size.width, height: geometry.size.height).clipped()
             }
+            .allowsHitTesting(false)
         }
         .clipShape(RoundedRectangle(cornerRadius: 16))
         // 배경 이미지가 카드보다 훨씬 크게 배치되어, 잘라내기만으로는 옆 카드로 가야 할 터치까지 받아 버립니다.

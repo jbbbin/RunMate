@@ -50,7 +50,7 @@ struct RoomsView: View {
                 .padding(.horizontal, 26).padding(.top, 8).padding(.bottom, 28)
             }
             .scrollIndicators(.hidden)
-            .background { JourneyBackground(imageName: "SeoulRooms", dimmed: true) }
+            .background { JourneyBackground(imageName: "SEOUL", dimmed: true) }
             .navigationTitle("방 목록").navigationBarTitleDisplayMode(.large)
             .toolbarBackground(.hidden, for: .navigationBar)
             .toolbarColorScheme(.dark, for: .navigationBar)

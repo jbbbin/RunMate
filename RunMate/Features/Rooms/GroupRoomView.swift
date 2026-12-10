@@ -54,7 +54,7 @@ struct GroupRoomView: View {
         }
         .scrollIndicators(.hidden)
         .background {
-            JourneyBackground(imageName: "SeoulRunning")
+            JourneyBackground(imageName: "SEOUL")
                 .overlay { Color.black.opacity(0.3).ignoresSafeArea() }
         }
         .navigationBarBackButtonHidden(true)
@@ -79,22 +79,35 @@ struct GroupRoomView: View {
                     .foregroundStyle(.white)
                     .lineLimit(1)
             }
-            ToolbarItemGroup(placement: .topBarTrailing) {
+            ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink {
                     RoomRouteView(room: room)
                 } label: {
                     Image(systemName: "point.bottomleft.forward.to.point.topright.scurvepath")
+                        .font(.system(size: 22))
                         .frame(width: 32, height: 32)
                 }
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.circle)
+                .tint(.white.opacity(0.62))
                 .accessibilityLabel("여정 루트")
                 .accessibilityIdentifier("groupRoom.route")
+            }
+            if #available(iOS 26, *) {
+                ToolbarSpacer(.fixed, placement: .topBarTrailing)
+            }
+            ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink {
                     RoomSettingsView(room: room, inviteCode: nil,
                                      showsInviteCode: true, showsLeaveButton: true)
                 } label: {
                     Image(systemName: "gearshape")
+                        .font(.system(size: 22))
                         .frame(width: 32, height: 32)
                 }
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.circle)
+                .tint(.white.opacity(0.62))
                 .accessibilityLabel("방 설정")
                 .accessibilityIdentifier("groupRoom.settings")
             }
