@@ -19,13 +19,14 @@
 - [x] 워치로 잰 평균 심박수 저장
 - [x] 개인 방 일간·주간·월간·연간 통계와 시간별 그래프를 기록과 연결
 - [x] 랭킹의 내 거리와 여정 루트를 기록과 연결
-- [x] 일간 그래프를 달린 시간 기준으로 표시 (러닝 중 1분마다 거리 저장)
+- [x] 일간 그래프는 하루 24시간 기준으로 표시 (디자인의 "달린 시간" 축 대신 쓰기로 정함)
 - [x] 저장과 거리 계산 자동 테스트
 
 ## 3. Firebase 연결
 
 - [x] 게스트 계정 자동 생성, 프로필·기록 업로드, 실패하면 다음에 다시 시도 (코드)
-- [ ] **직접 하실 일:** Bundle ID와 서명 팀 정하기 (지금은 이전 팀원 이름인 `com.jeongbinlee.RunMate`, 팀 비어 있음)
+- [x] Bundle ID를 `com.taewonjin.RunMate`로 변경
+- [ ] **직접 하실 일:** Xcode의 Signing & Capabilities에서 Team 선택 (Bundle ID가 이때 내 계정에 등록됨)
 - [ ] **직접 하실 일:** Firebase 프로젝트 만들고 설정 파일 넣기 ([방법](firebase-setup.md))
 - [ ] 실제 Firebase에서 업로드와 보안 규칙 확인
 
@@ -43,7 +44,7 @@
 
 ## 5. 워치
 
-- [ ] `feature/watch-app`에 이 작업 합치기, 워치의 임시 거리표를 `JourneyLocation`으로 교체
+- [ ] `feature/watch-app`에 이 작업 합치기, 워치의 임시 거리표를 `JourneyLocation`으로 교체, 워치 Bundle ID를 `com.taewonjin.RunMate.watchkitapp`으로 변경
 - [ ] 실제 iPhone과 Apple Watch로 GPS·심박·동시 표시 확인
 
 ## 6. 출시 전

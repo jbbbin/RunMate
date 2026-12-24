@@ -2,9 +2,9 @@
 
 설정 파일이 없어도 앱은 기기 저장만으로 동작합니다. 아래를 마치면 기록과 프로필이 서버에도 저장됩니다.
 
-1. **Bundle ID부터 정합니다.** 지금은 이전 팀원의 이름이 들어간 `com.jeongbinlee.RunMate`입니다. Firebase에 등록한 뒤 바꾸면 앱을 다시 등록해야 합니다. Xcode의 RunMate 타깃 → Signing & Capabilities에서 Team과 Bundle Identifier를 정하세요.
+1. **Xcode에서 Team을 고릅니다.** RunMate 타깃 → Signing & Capabilities에서 내 Apple 개발자 계정을 고르고, Bundle Identifier `com.taewonjin.RunMate`에 오류가 없는지 봅니다. 이미 누가 쓰는 ID라고 나오면 Firebase에 등록하기 전에 다른 ID로 바꿉니다.
 2. [Firebase 콘솔](https://console.firebase.google.com)에서 프로젝트를 만듭니다. Google 애널리틱스는 꺼도 됩니다.
-3. iOS 앱을 추가하고 1번의 Bundle ID를 넣은 뒤 `GoogleService-Info.plist`를 받습니다.
+3. iOS 앱을 추가하고 Bundle ID `com.taewonjin.RunMate`를 넣은 뒤 `GoogleService-Info.plist`를 받습니다.
 4. 파일을 `RunMate/Resources/GoogleService-Info.plist`에 넣습니다. **깃에 올리지 않습니다.** (`.gitignore`에 등록됨)
 5. 콘솔의 Authentication → 로그인 방법에서 **익명**을 켭니다.
 6. Firestore Database를 만듭니다. 위치는 서울(`asia-northeast3`), 모드는 프로덕션으로 고릅니다. 위치는 나중에 바꿀 수 없습니다.
