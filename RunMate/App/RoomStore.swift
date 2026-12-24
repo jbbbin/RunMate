@@ -174,7 +174,7 @@ final class RoomStore {
     private static func demoRoom(me: RoomMember) throws -> JourneyRoom {
         let friends: [(name: String, total: Double, run: Double, minutes: Double?)] = [
             ("젠", 9_000, 7_000, 60), ("하르딘", 6_200, 5_200, 30), ("루크", 3_000, 3_000, 15),
-            ("클레어", 3_000, 3_000, nil), ("빈", 0, 0, nil)
+            ("여덟글자닉네임요", 3_000, 3_000, nil), ("빈", 0, 0, nil)
         ]
         return try JourneyRoom(
             id: "demo-group", name: "시시비비", kind: .group, ownerID: selfID,

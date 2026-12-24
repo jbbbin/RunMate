@@ -293,6 +293,8 @@ private struct GroupRoomMemberCard: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(member.nickname)
                         .font(JourneyFont.bodyBold)
+                        // 가장 긴 8자 닉네임도 잘리지 않고 들어가는 크기입니다.
+                        .minimumScaleFactor(0.55)
                         .padding(.bottom, 4)
                     Text("이번 러닝")
                         .font(.custom("Pretendard-Regular", size: 11, relativeTo: .caption2))
