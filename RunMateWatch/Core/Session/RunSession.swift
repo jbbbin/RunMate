@@ -39,7 +39,7 @@ final class RunSession {
     private(set) var isEnding = false
 
     /// 여정 전체 누적 거리(m) = 이번 러닝 전까지 쌓인 거리 + 이번 러닝 거리.
-    var journeyMeters: Double { baseJourneyMeters + distanceMeters }
+    var journeyMeters: Double { base.meters + distanceMeters }
     /// 여정 위 현재 위치(현재·다음 체크포인트, 진행률, 남은 거리). 배경은 `position.current.backgroundAssetName`.
     var position: JourneyRoute.Position { JourneyRoute.position(atTotalMeters: journeyMeters) }
     /// 지금 보여줘야 할 체크포인트 도착 축하. 화면이 다 보여준 뒤 `acknowledgeArrival()`을 부릅니다.
@@ -60,8 +60,8 @@ final class RunSession {
     private let sync: any RunSyncing
     private let haptics: any RunHaptics
 
-    /// 이번 러닝 시작 전까지 쌓인 여정 거리(m).
-    private var baseJourneyMeters: Double
+    /// 이번 러닝 시작 전까지 쌓인 여정 거리. 러닝을 시작하면 끝날 때까지 바꾸지 않습니다.
+    private var base: WatchJourneyProgress
     private var arrivalQueue: [JourneyCheckpoint] = []
     /// 이미 도착 처리한 마지막 체크포인트의 인덱스. 이 뒤의 것만 새 도착으로 알립니다.
     @ObservationIgnored private var announcedIndex: Int
@@ -86,10 +86,12 @@ final class RunSession {
         self.store = store
         self.sync = sync
         self.haptics = haptics
-        self.baseJourneyMeters = store.journeyDistanceMeters
-        self.announcedIndex = JourneyRoute.currentIndex(atTotalMeters: store.journeyDistanceMeters)
+        self.base = store.progress
+        self.announcedIndex = JourneyRoute.currentIndex(atTotalMeters: store.progress.meters)
         provider.onEvent = { [weak self] event in self?.handle(event) }
         provider.finalCompanionMessage = { [weak self] result in self?.finalStatusData(for: result) }
+        sync.onJourney = { [weak self] journey in self?.receive(journey) }
+        sync.activate()
     }
 
     // MARK: 화면이 부르는 동작
@@ -101,14 +103,7 @@ final class RunSession {
         guard phase == .idle, !isStarting else { return false }
         let token = generation
         failure = nil
-
-        // 동기화가 붙으면 iOS(방)의 누적 거리가 기준이 됩니다. 지금 구현은 항상 nil.
-        if let remote = await sync.fetchBaseJourneyDistanceMeters(), token == generation, phase == .idle {
-            store.replaceJourneyDistance(meters: remote)
-        }
-        guard token == generation, phase == .idle, !isStarting else { return false }
-        baseJourneyMeters = store.journeyDistanceMeters
-        announcedIndex = JourneyRoute.currentIndex(atTotalMeters: baseJourneyMeters)
+        updateBase()
 
         do {
             try await provider.prepare()
@@ -214,7 +209,7 @@ final class RunSession {
             averageHeartRate: result.averageHeartRate
         )
         let shouldRecord = summary.distanceMeters > 0
-        if shouldRecord { store.add(summary) }
+        if shouldRecord { store.add(summary, startedFrom: base) }
 
         phase = .finished(summary)
         isEnding = false
@@ -250,8 +245,7 @@ final class RunSession {
         phase = .idle
         failure = nil
         clearLiveValues()
-        baseJourneyMeters = store.journeyDistanceMeters
-        announcedIndex = JourneyRoute.currentIndex(atTotalMeters: baseJourneyMeters)
+        updateBase()
     }
 
     /// `date` 시점의 운동 경과 시간(초). `TimelineView`의 `context.date`를 넘겨 시계를 그립니다.
@@ -302,6 +296,26 @@ final class RunSession {
         case .companionData(let data):
             handleCompanionMessage(data)
         }
+    }
+
+    // MARK: 여정 거리
+
+    /// 워치 앱이 화면에 나올 때마다 부릅니다. iPhone과 연결할 준비가 끝나지 않았다면 다시 시도합니다.
+    func reconnectToPhone() {
+        sync.activate()
+    }
+
+    /// iPhone이 알려 준 핀한 방의 거리를 반영합니다.
+    /// iPhone도 러닝을 시작할 때의 거리를 끝까지 쓰므로, 달리는 중이거나 기록 화면이 떠 있으면 저장만 하고 다음 러닝부터 씁니다.
+    private func receive(_ journey: WatchJourney) {
+        store.receive(journey)
+        guard phase == .idle, !isStarting else { return }
+        updateBase()
+    }
+
+    private func updateBase() {
+        base = store.progress
+        announcedIndex = JourneyRoute.currentIndex(atTotalMeters: base.meters)
     }
 
     // MARK: iPhone 앱과 주고받기
@@ -399,8 +413,8 @@ extension RunSession {
     /// 앱에서 쓰는 실제 구성입니다. 앱 시작 시 한 번만 만들어 환경에 넣으세요.
     /// (`@State private var session = RunSession.live()` → `.environment(session)`)
     ///
-    /// 기본은 HealthKit 측정 + UserDefaults 저장 + 동기화 없음.
-    /// `-RunMateDemoWorkout` 인자가 있으면 빠른 가짜 측정기를, `-RunMateResetJourney`가 있으면 저장된 여정을 지우고 시작합니다.
+    /// 기본은 HealthKit 측정 + UserDefaults 저장 + iPhone에서 핀한 방의 거리 받기.
+    /// `-RunMateDemoWorkout` 인자가 있으면 빠른 가짜 측정기를, `-RunMateResetJourney`가 있으면 저장된 여정을 지우고 0km에서 시작합니다(iPhone의 거리도 받지 않음).
     static func live(options: LaunchOptions = .current, defaults: UserDefaults = .standard) -> RunSession {
         let store = UserDefaultsJourneyProgressStore(defaults: defaults)
         if options.resetsJourney { store.reset() }
@@ -419,8 +433,8 @@ extension RunSession {
         haptics = SilentRunHaptics()
         #endif
 
-        // 추후 iOS 동기화는 여기 `LocalOnlyRunSync()`만 바꾸면 됩니다. (`RunSyncing` 참고)
-        return RunSession(provider: provider, store: store, sync: LocalOnlyRunSync(), haptics: haptics)
+        let sync: any RunSyncing = options.resetsJourney ? LocalOnlyRunSync() : PhoneRunSync()
+        return RunSession(provider: provider, store: store, sync: sync, haptics: haptics)
     }
 
     /// 프리뷰에서 고를 수 있는 화면 상태.

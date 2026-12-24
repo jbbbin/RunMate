@@ -8,6 +8,8 @@ struct RunMateApp: App {
     @State private var rooms: RoomStore
     @State private var records: RunRecordStore
     @State private var runs: RunCoordinator
+    /// 핀한 방의 거리를 워치에 알립니다. 앱이 켜져 있는 동안 계속 들고 있어야 합니다.
+    private let watchJourney: WatchJourneySync
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
 
     init() {
@@ -22,6 +24,7 @@ struct RunMateApp: App {
         let records = RunRecordStore()
         let session = AppSession(records: records, roomService: roomService)
         rooms.updateSelf(nickname: session.profile?.nickname, entries: records.entries)
+        watchJourney = WatchJourneySync(rooms: rooms, channel: PhoneWatchJourneyChannel())
         _rooms = State(initialValue: rooms)
         _records = State(initialValue: records)
         _session = State(initialValue: session)

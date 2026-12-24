@@ -5,12 +5,16 @@ import WatchKit
 @main
 struct RunMateWatchApp: App {
     @WKApplicationDelegateAdaptor(WatchAppDelegate.self) private var appDelegate
+    @Environment(\.scenePhase) private var scenePhase
     @State private var session = RunMateWatchApp.makeSession()
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(session)
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .active { session.reconnectToPhone() }
+                }
         }
     }
 

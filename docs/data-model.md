@@ -31,6 +31,9 @@
 | 러닝 기록 전체, 업로드 여부 | `Application Support/RunRecords.json` | `RunRecordStore` |
 | 달리는 중인 러닝 (끝나면 삭제) | `Application Support/ActiveRun.json` | `RunSnapshotFile` |
 | 방 목록, 고정한 방. 친구 방은 마지막으로 받은 모습 | UserDefaults `RunMate.rooms.v2` | `RoomStore` |
+| (워치) 핀한 방의 여정 거리, 워치로 달린 기록 | 워치의 UserDefaults `RunMateWatch.journeyProgress.v1` | `JourneyProgressStore` |
+
+핀한 방이나 그 방의 거리가 바뀌면 iPhone이 방 ID와 거리만 워치로 보냅니다(`WatchJourneySync`, 서버를 거치지 않음). 워치는 받은 거리를 기준으로 도시를 보여 주고, 달리는 중에 온 값은 다음 러닝부터 씁니다.
 
 ## 서버: 내 데이터
 
