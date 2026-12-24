@@ -53,27 +53,38 @@ struct RunFlowView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .alert("달리던 러닝을 불러왔어요", isPresented: .constant(session.asksToResume)) {
+                Button("이어서 달리기") { session.resume() }
+                Button("여기까지 저장") { session.finishInterruptedRun() }
+            } message: {
+                Text("러닝 중에 앱이 꺼졌어요. \(RunFormat.kilometers(session.distanceMeters))km까지 저장되어 있고, 앱이 꺼져 있던 동안의 거리와 시간은 빠져 있어요.")
+            }
             // 홈 막대가 있으면 버튼을 막대 바로 위에, 없으면 화면 가장자리에서 띄워 놓습니다.
             .environment(\.runBottomPadding, geometry.safeAreaInsets.bottom > 0 ? 2 : 16)
         }
         .background {
-            RunBackdrop(imageName: session.journey.backgroundImage, style: scene == .running ? .clear : .blurred)
+            RunBackdrop(imageName: session.place.imageName, style: scene == .running ? .clear : .blurred)
         }
         .animation(.easeInOut(duration: 0.35), value: scene)
         .preferredColorScheme(.dark)
         .interactiveDismissDisabled()
         .alert("거리를 잴 수 없어요", isPresented: Binding(
             get: { session.failure == .cannotMeasure },
-            set: { if !$0 { onClose() } }
+            set: { if !$0 { closeFailure() } }
         )) {
             Button("설정 열기") {
                 if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
-                onClose()
+                closeFailure()
             }
-            Button("닫기", role: .cancel) { onClose() }
+            Button("닫기", role: .cancel) { closeFailure() }
         } message: {
             Text("달린 거리를 재려면 위치 권한이 필요해요. 설정에서 위치 접근을 허용해 주세요.")
         }
+    }
+
+    /// 되살린 러닝은 저장된 거리가 있으므로, 권한이 없어도 화면을 닫지 않고 멈춘 상태로 둡니다.
+    private func closeFailure() {
+        if session.interruptedAt == nil { onClose() } else { session.dismissFailure() }
     }
 }
 

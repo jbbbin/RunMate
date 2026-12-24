@@ -43,11 +43,13 @@ final class RunSession: Identifiable {
     /// 카운트다운이 시작하는 숫자.
     static let countdownSeconds: TimeInterval = Timing().countdown
 
-    nonisolated let id = UUID()
+    nonisolated let id: UUID
     let journey: RunJourney
 
     private(set) var phase: Phase = .preparing
     private(set) var distanceMeters: Double = 0
+    /// 지금 있는 도시. 체크포인트에 도착하면 바뀝니다. 거리가 늘 때마다 화면 전체를 다시 그리지 않게 따로 둡니다.
+    private(set) var place: JourneyLocation
     /// 분당 심박수. 워치가 잴 때만 값이 있습니다.
     private(set) var heartRate: Double? {
         didSet {
@@ -61,12 +63,18 @@ final class RunSession: Identifiable {
     private(set) var failure: Failure?
     /// 종료 버튼을 누른 뒤 마무리하는 중.
     private(set) var isEnding = false
+    /// 앱이 꺼져서 끊긴 시각. 되살린 러닝을 다시 이어 달리기 전까지만 값이 있습니다.
+    private(set) var interruptedAt: Date?
+    /// 되살린 러닝을 어떻게 할지 물어봐야 하는지.
+    private(set) var asksToResume = false
 
     /// 러닝이 끝났을 때 한 번 불립니다.
     @ObservationIgnored var onFinish: ((RunResult) -> Void)?
     @ObservationIgnored var onCheckpointReached: ((String) -> Void)?
     /// 워치가 달리기 시작하기 전(카운트다운 중)에 그만뒀을 때 불립니다. 결과 없이 화면을 닫으면 됩니다.
     @ObservationIgnored var onCancel: (() -> Void)?
+    /// 되살린 러닝을 이어 달리기 시작했을 때 불립니다.
+    @ObservationIgnored var onContinue: (() -> Void)?
 
     private enum Measurer: Equatable {
         /// 아직 정해지지 않음(iPhone에서 시작해 준비·카운트다운 중).
@@ -80,11 +88,12 @@ final class RunSession: Identifiable {
     @ObservationIgnored private let timing: Timing
     @ObservationIgnored private var measurer: Measurer = .undecided
     @ObservationIgnored private var clock = RunClock()
-    @ObservationIgnored private var startedAt: Date?
+    @ObservationIgnored private(set) var startedAt: Date?
     /// 평균 심박수를 구하려고 달리는 동안 받은 값을 모읍니다.
     @ObservationIgnored private var heartRateSum: Double = 0
     @ObservationIgnored private var heartRateCount = 0
-    @ObservationIgnored private var passedCheckpointName: String?
+    /// 체크포인트에 도착했는지 여기까지 확인했습니다(m).
+    @ObservationIgnored private var checkedMeters: Double = 0
     /// 워치가 깨어났다고 답했는지.
     @ObservationIgnored private var watchLaunched = false
     /// 지금 따라가고 있는 워치 러닝의 번호.
@@ -93,8 +102,12 @@ final class RunSession: Identifiable {
     @ObservationIgnored private var countdownTask: Task<Void, Never>?
     @ObservationIgnored private var watchWaitTask: Task<Void, Never>?
 
-    init(journey: RunJourney, tracker: RunDistanceTracking, link: WatchRunLinking, timing: Timing = Timing()) {
+    init(
+        id: UUID = UUID(), journey: RunJourney, tracker: RunDistanceTracking, link: WatchRunLinking, timing: Timing = Timing()
+    ) {
+        self.id = id
         self.journey = journey
+        place = journey.place(afterRunning: 0)
         self.tracker = tracker
         self.link = link
         self.timing = timing
@@ -102,6 +115,29 @@ final class RunSession: Identifiable {
             guard let self, self.measurer == .phone else { return }
             self.setDistance(meters)
         }
+    }
+
+    /// 앱이 꺼지기 전에 저장해 둔 러닝을 멈춘 상태로 되살립니다. iPhone이 재던 러닝만 저장하므로 이어서도 iPhone이 잽니다.
+    convenience init(restoring snapshot: RunSnapshot, tracker: RunDistanceTracking, link: WatchRunLinking, timing: Timing = Timing()) {
+        self.init(id: snapshot.id, journey: snapshot.journey, tracker: tracker, link: link, timing: timing)
+        measurer = .phone
+        startedAt = snapshot.startedAt
+        interruptedAt = snapshot.savedAt
+        asksToResume = true
+        distanceMeters = snapshot.distanceMeters
+        checkedMeters = snapshot.distanceMeters
+        place = journey.place(afterRunning: snapshot.distanceMeters)
+        clock.sync(elapsed: snapshot.elapsed, isRunning: false, at: .now)
+        phase = .paused
+    }
+
+    /// 앱이 꺼질 때를 대비해 저장할 값. 워치가 재는 러닝은 워치에 남아 있으므로 저장하지 않습니다.
+    func snapshot(at date: Date) -> RunSnapshot? {
+        guard measurer == .phone, isActive, interruptedAt == nil, let startedAt else { return nil }
+        return RunSnapshot(
+            id: id, journey: journey, startedAt: startedAt, savedAt: date,
+            distanceMeters: distanceMeters, elapsed: clock.elapsed(at: date)
+        )
     }
 
     /// 달리는 중이거나 일시정지 상태인지(= 러닝 화면을 보여 줄 때인지).
@@ -165,7 +201,7 @@ final class RunSession: Identifiable {
         let now = Date.now
         startedAt = now
         clock.start(at: now)
-        tracker.start()
+        tracker.start(from: 0)
         phase = .running
     }
 
@@ -266,6 +302,11 @@ final class RunSession: Identifiable {
 
     func resume() {
         guard phase == .paused else { return }
+        guard interruptedAt == nil else {
+            asksToResume = false
+            Task { await continueInterruptedRun() }
+            return
+        }
         if measurer == .watch {
             link.send(.resume)
             // 워치가 아직 달리기 시작 전이면(첫 소식을 기다리는 중) 시계는 0에 둡니다.
@@ -275,6 +316,34 @@ final class RunSession: Identifiable {
             clock.start(at: .now)
         }
         phase = .running
+    }
+
+    /// 되살린 러닝을 저장된 거리부터 다시 잽니다. 앱이 꺼져 있던 동안의 거리와 시간은 더하지 않습니다.
+    private func continueInterruptedRun() async {
+        // 위치 권한을 "한 번 허용"으로 골랐다면 앱이 꺼질 때 풀리므로 다시 확인합니다.
+        let canMeasure = await tracker.prepare()
+        guard interruptedAt != nil, phase == .paused else { return }
+        guard canMeasure else {
+            failure = .cannotMeasure
+            return
+        }
+        interruptedAt = nil
+        tracker.start(from: distanceMeters)
+        clock.start(at: .now)
+        phase = .running
+        onContinue?()
+    }
+
+    /// 되살린 러닝을 이어 달리지 않고 끊긴 데까지만 남깁니다.
+    func finishInterruptedRun() {
+        guard interruptedAt != nil else { return }
+        asksToResume = false
+        finish(duration: clock.elapsed(at: .now))
+    }
+
+    /// 권한이 없다는 안내를 닫습니다. 되살린 러닝은 기록이 남아 있으므로 화면을 닫지 않습니다.
+    func dismissFailure() {
+        failure = nil
     }
 
     func end() async {
@@ -313,17 +382,19 @@ final class RunSession: Identifiable {
 
     private func setDistance(_ meters: Double) {
         distanceMeters = max(meters, 0)
-        guard passedCheckpointName == nil,
-              journey.reachesCheckpoint(afterRunning: distanceMeters),
-              let name = journey.nextCheckpointName else { return }
-        passedCheckpointName = name
-        arrivedCheckpointName = name
-        onCheckpointReached?(name)
+        guard distanceMeters > checkedMeters else { return }
+        let arrivals = journey.checkpoints(from: checkedMeters, to: distanceMeters)
+        checkedMeters = distanceMeters
+        guard let latest = arrivals.last else { return }
+        place = journey.place(afterRunning: distanceMeters)
+        // 축하 화면을 닫지 않은 채 다음 도시에 도착했다면 가장 최근 도시를 보여 줍니다.
+        arrivedCheckpointName = latest
+        arrivals.forEach { onCheckpointReached?($0) }
     }
 
     private func finish(duration: TimeInterval) {
         guard !isFinished else { return }
-        let now = Date.now
+        let now = interruptedAt ?? .now
         countdownTask?.cancel()
         watchWaitTask?.cancel()
         tracker.stop()
@@ -334,7 +405,7 @@ final class RunSession: Identifiable {
             duration: duration,
             startedAt: startedAt ?? now.addingTimeInterval(-duration),
             finishedAt: now,
-            passedCheckpointName: passedCheckpointName,
+            passedCheckpointName: journey.checkpoints(from: 0, to: distanceMeters).last,
             source: measurer == .watch ? .watch : .phone,
             averageHeartRate: heartRateCount > 0 ? heartRateSum / Double(heartRateCount) : nil
         )
@@ -391,20 +462,16 @@ extension RunSession {
         session.distanceMeters = distanceMeters
         session.clock.sync(elapsed: elapsed, isRunning: phase == .running, at: .now)
         session.phase = phase
-        if arrived { session.arrivedCheckpointName = journey.nextCheckpointName }
+        if arrived {
+            session.place = .suwon
+            session.arrivedCheckpointName = JourneyLocation.suwon.name
+        }
         return session
     }
 }
 
 extension RunJourney {
-    static let preview = RunJourney(
-        roomID: "preview",
-        placeName: "서울",
-        backgroundImage: "SEOUL",
-        nextCheckpointName: "수원",
-        completedMeters: 2_000,
-        targetMeters: 10_000
-    )
+    static let preview = RunJourney(roomID: "preview", startMeters: 2_000)
 }
 
 extension RunResult {

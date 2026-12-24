@@ -20,6 +20,8 @@ enum JourneyLocation: String, Codable, CaseIterable, Identifiable {
 
     /// 여정 전체 거리(m). 여기까지 달리면 완주입니다.
     static let finishMeters: Double = 600_000
+    /// 마지막 도시 다음에 오는 목적지의 이름.
+    static let finishName = "완주"
 
     var id: String { rawValue }
 
@@ -82,7 +84,7 @@ struct JourneyPosition: Equatable {
         let current = JourneyLocation.allCases.last { $0.cumulativeMeters <= total } ?? .seoul
         let end = current.next?.cumulativeMeters ?? JourneyLocation.finishMeters
         self.current = current
-        nextName = current.next?.name ?? "완주"
+        nextName = current.next?.name ?? JourneyLocation.finishName
         segmentMeters = end - current.cumulativeMeters
         completedMeters = min(total, end) - current.cumulativeMeters
         isFinished = total >= JourneyLocation.finishMeters

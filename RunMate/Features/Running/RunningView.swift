@@ -44,7 +44,7 @@ struct RunningView: View {
                 .accessibilityLabel("다음 체크포인트까지의 진행률")
                 .accessibilityValue("\(Int(session.journeyProgress * 100))퍼센트")
 
-            Text(session.journey.placeName)
+            Text(session.place.name)
                 .font(RunFont.bold(27.8, relativeTo: .title))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)

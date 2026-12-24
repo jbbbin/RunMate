@@ -45,8 +45,8 @@ final class LocationRunTracker: NSObject, RunDistanceTracking {
         }
     }
 
-    func start() {
-        distanceMeters = 0
+    func start(from meters: Double) {
+        distanceMeters = meters
         lastLocation = nil
         isMeasuring = true
         // 백그라운드 모드가 선언되어 있지 않은데 이 값을 켜면 앱이 죽으므로 확인하고 켭니다.

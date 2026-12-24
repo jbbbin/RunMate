@@ -117,7 +117,7 @@ struct RunRecordingTests {
         let rooms = makeRooms()
         let session = AppSession(records: store, profileFile: LocalProfileFile(url: folder.appending(path: "Profile.json")))
         let recorder = RunRecorder(session: session, rooms: rooms, records: store)
-        recorder.runDidStart()
+        recorder.runDidStart(at: .now)
         #expect(rooms.rooms[0].members[0].isRunning)
         recorder.runDidFinish(result(meters: 3_000), id: UUID())
         #expect(!rooms.rooms[0].members[0].isRunning)

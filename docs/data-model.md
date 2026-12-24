@@ -29,6 +29,7 @@
 |---|---|---|
 | 닉네임, 프로필 사진, 업로드 필요 표시 | `Application Support/Profile.json` | `LocalProfile` |
 | 러닝 기록 전체, 업로드 여부 | `Application Support/RunRecords.json` | `RunRecordStore` |
+| 달리는 중인 러닝 (끝나면 삭제) | `Application Support/ActiveRun.json` | `RunSnapshotFile` |
 | 방 목록, 고정한 방. 친구 방은 마지막으로 받은 모습 | UserDefaults `RunMate.rooms.v2` | `RoomStore` |
 
 ## 서버: 내 데이터

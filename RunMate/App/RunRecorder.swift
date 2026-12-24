@@ -7,8 +7,8 @@ struct RunRecorder: RunRecordSyncing {
     let rooms: RoomStore
     let records: RunRecordStore
 
-    func runDidStart() {
-        rooms.setSelfRunning(since: .now)
+    func runDidStart(at date: Date) {
+        rooms.setSelfRunning(since: date)
     }
 
     func runDidUpdate(distanceMeters: Double) {
