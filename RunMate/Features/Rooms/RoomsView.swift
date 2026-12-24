@@ -59,6 +59,7 @@ struct RoomsView: View {
                 }
                 .padding(.horizontal, 26).padding(.top, 8).padding(.bottom, 28)
             }
+            .scrollsClearOfMainTabBar()
             .scrollIndicators(.hidden)
             .background { JourneyBackground(imageName: "SEOUL", dimmed: true) }
             .toolbar(.hidden, for: .navigationBar)

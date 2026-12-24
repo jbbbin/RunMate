@@ -20,6 +20,26 @@ enum MainTab: String, CaseIterable {
     }
 }
 
+extension EnvironmentValues {
+    /// 하단 탭이 안전 영역 위로 차지하는 높이. 탭은 화면 위에 떠 있어서, 아래쪽에 버튼을 두는 화면은 이만큼 띄워야 합니다.
+    @Entry var mainTabBarHeight: CGFloat = 0
+}
+
+extension View {
+    /// 스크롤 화면을 끝까지 내렸을 때 마지막 내용이 하단 탭 위로 올라오게 합니다.
+    func scrollsClearOfMainTabBar() -> some View {
+        modifier(MainTabBarScrollMargin())
+    }
+}
+
+private struct MainTabBarScrollMargin: ViewModifier {
+    @Environment(\.mainTabBarHeight) private var tabBarHeight
+
+    func body(content: Content) -> some View {
+        content.contentMargins(.bottom, tabBarHeight, for: .scrollContent)
+    }
+}
+
 struct MainTabBar: View {
     @Binding var selection: MainTab
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

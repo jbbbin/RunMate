@@ -17,11 +17,7 @@ struct JoinRoomView: View {
         ZStack {
             JourneyBackground(imageName: "SEOUL", dimmed: true)
 
-            VStack(spacing: 0) {
-                Spacer().frame(height: 142)
-                RoomFlowCharacters()
-                Spacer().frame(height: 43)
-
+            RoomFlowLayout(isEditing: isCodeFocused) {
                 RoomFlowTextField(text: $code, prompt: "방 코드를 입력해주세요", keyboardType: .numberPad)
                     .focused($isCodeFocused)
                     .accessibilityIdentifier("rooms.join.code")
@@ -36,10 +32,7 @@ struct JoinRoomView: View {
                 RoomFlowPrimaryButton(title: "방 들어가기", isEnabled: canJoin, isWorking: isWorking, action: joinRoom)
                     .padding(.top, 16)
                     .accessibilityIdentifier("rooms.join.submit")
-
-                Spacer(minLength: 76)
             }
-            .padding(.horizontal, 26)
         }
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)

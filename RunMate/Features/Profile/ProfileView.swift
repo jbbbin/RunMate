@@ -37,6 +37,7 @@ struct ProfileView: View {
             .padding(.horizontal, 20)
             .padding(.vertical, 16)
         }
+        .scrollsClearOfMainTabBar()
         .profileScreen("설정")
     }
 

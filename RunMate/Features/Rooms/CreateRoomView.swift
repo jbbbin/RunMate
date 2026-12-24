@@ -32,20 +32,13 @@ struct CreateRoomView: View {
         ZStack {
             JourneyBackground(imageName: "SEOUL", dimmed: true)
 
-            VStack(spacing: 0) {
-                Spacer().frame(height: 142)
-                RoomFlowCharacters()
-                Spacer().frame(height: 43)
-
+            RoomFlowLayout(isEditing: isNameFocused) {
                 if step == .naming {
                     namingControls
                 } else {
                     completedControls
                 }
-
-                Spacer(minLength: 76)
             }
-            .padding(.horizontal, 26)
         }
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
@@ -166,12 +159,36 @@ struct CreateRoomView: View {
     }
 }
 
+/// 방 만들기와 방 입장 화면의 뼈대. 입력하는 동안에는 여백과 캐릭터를 줄여서 버튼이 키보드 바로 위에 보이게 합니다.
+struct RoomFlowLayout<Controls: View>: View {
+    let isEditing: Bool
+    @ViewBuilder let controls: Controls
+
+    @Environment(\.mainTabBarHeight) private var tabBarHeight
+
+    var body: some View {
+        VStack(spacing: 0) {
+            // 자리가 모자라면 위쪽 여백이 먼저, 그다음 캐릭터가 줄어듭니다.
+            Spacer(minLength: 0)
+                .frame(maxHeight: 142)
+                .layoutPriority(1)
+            RoomFlowCharacters()
+                .layoutPriority(2)
+            Spacer().frame(height: isEditing ? 24 : 43)
+            controls
+            Spacer(minLength: isEditing ? 16 : max(76, tabBarHeight + 16))
+        }
+        .padding(.horizontal, 26)
+    }
+}
+
 struct RoomFlowCharacters: View {
     var body: some View {
         Image("RoomCreationCharacters")
             .resizable()
             .scaledToFit()
-            .frame(width: 301, height: 192, alignment: .bottom)
+            .frame(maxWidth: 301)
+            .frame(maxHeight: 192, alignment: .bottom)
             .accessibilityLabel("함께 달리는 두 캐릭터")
     }
 }

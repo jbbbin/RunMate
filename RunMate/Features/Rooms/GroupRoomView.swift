@@ -60,6 +60,7 @@ struct GroupRoomView: View {
             .padding(.top, 25)
             .padding(.bottom, 32)
         }
+        .scrollsClearOfMainTabBar()
         .scrollIndicators(.hidden)
         .background { Color.groupRoomBackground.ignoresSafeArea() }
         .navigationBarBackButtonHidden(true)

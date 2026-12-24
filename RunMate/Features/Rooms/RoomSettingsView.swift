@@ -3,6 +3,7 @@ import UIKit
 
 /// 방 종류별 정책은 진입 화면이 정합니다. 개인 방의 코드·나가기 정책은 아직 정해지지 않았습니다.
 struct RoomSettingsView: View {
+    @Environment(\.mainTabBarHeight) private var tabBarHeight
     @Environment(\.dismiss) private var dismiss
     @Environment(RoomStore.self) private var rooms: RoomStore?
     @FocusState private var isNameFocused: Bool
@@ -90,7 +91,7 @@ struct RoomSettingsView: View {
                 .buttonStyle(.plain)
                 .disabled(isWorking)
                 .padding(.horizontal, 36)
-                .padding(.bottom, 25)
+                .padding(.bottom, tabBarHeight + 25)
                 .accessibilityIdentifier("roomSettings.leave")
                 .alert("정말로 방을 나가시겠습니까?", isPresented: $showsLeaveConfirmation) {
                     Button("아니요") {}

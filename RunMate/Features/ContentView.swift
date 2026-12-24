@@ -6,6 +6,7 @@ struct ContentView: View {
     @State private var selectedTab = MainTab.running
     @State private var profilePath: [ProfileRoute] = []
     @State private var showsKeyboard = false
+    @State private var tabBarHeight: CGFloat = 0
 
     var body: some View {
         GeometryReader { geometry in
@@ -24,8 +25,10 @@ struct ContentView: View {
                     MainTabBar(selection: $selectedTab)
                         .padding(.bottom, 20 - min(geometry.safeAreaInsets.bottom, 34))
                         .frame(maxWidth: .infinity)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tabBarHeight = $0 }
                 }
             }
+            .environment(\.mainTabBarHeight, tabBarHeight)
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
             showsKeyboard = true

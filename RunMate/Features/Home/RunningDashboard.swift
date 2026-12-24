@@ -3,6 +3,7 @@ import SwiftUI
 /// 작은 기기나 큰 글자에서는 세로 스크롤로 전환합니다.
 struct RunningDashboard: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.mainTabBarHeight) private var tabBarHeight
     let room: JourneyRoom
     let onSettings: () -> Void
     let onStart: () -> Void
@@ -24,7 +25,7 @@ struct RunningDashboard: View {
                 }
                 .padding(.horizontal, 22)
                 .padding(.top, 11)
-                .padding(.bottom, regularHeight ? 96 : 24)
+                .padding(.bottom, regularHeight ? 96 : tabBarHeight + 24)
                 .frame(minHeight: geometry.size.height)
             }
             .scrollBounceBehavior(.basedOnSize)

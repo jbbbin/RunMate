@@ -13,7 +13,7 @@ struct NicknameSetupView: View {
     @State private var isLoadingPhoto = false
     @State private var errorMessage: String?
 
-    private static let fieldID = "nickname"
+    private static let startButtonID = "start"
 
     private var canStart: Bool { !isLoadingPhoto && LocalProfile.isValid(nickname: nickname) }
 
@@ -33,19 +33,18 @@ struct NicknameSetupView: View {
                         header
                             .padding(.top, 36)
 
-                        // 키보드가 올라오면 입력칸이 가려지지 않도록 간격을 줄입니다.
+                        // 입력하는 동안에는 간격을 줄여서 시작 버튼까지 키보드 위에 보이게 합니다.
                         photoButton
-                            .padding(.top, isEditingNickname ? 67 : 134 * scale)
+                            .padding(.top, isEditingNickname ? 24 : 134 * scale)
 
                         nicknameField
-                            .id(Self.fieldID)
-                            .padding(.top, isEditingNickname ? 24 : 71 * scale)
+                            .padding(.top, isEditingNickname ? 20 : 71 * scale)
 
-                        // 입력하는 동안 시작 버튼은 키보드 뒤에 있고, 스크롤하면 나옵니다.
-                        Spacer(minLength: isEditingNickname ? 80 : 24)
+                        Spacer(minLength: isEditingNickname ? 16 : 24)
 
                         startButton
-                            .padding(.bottom, 33)
+                            .padding(.bottom, isEditingNickname ? 12 : 33)
+                            .id(Self.startButtonID)
                     }
                     .padding(.horizontal, 20)
                     .frame(minHeight: geometry.size.height)
@@ -55,9 +54,9 @@ struct NicknameSetupView: View {
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .scrollDismissesKeyboard(.interactively)
-                // 작은 화면이나 큰 글자에서는 키보드가 입력칸 아래쪽을 가려서, 글자 수까지 보이게 올립니다.
+                // 작은 화면이나 큰 글자에서는 다 들어가지 않아서, 입력칸과 시작 버튼이 보이게 올립니다.
                 .onChange(of: geometry.size.height) {
-                    if isEditingNickname { proxy.scrollTo(Self.fieldID) }
+                    if isEditingNickname { proxy.scrollTo(Self.startButtonID, anchor: .bottom) }
                 }
             }
         }

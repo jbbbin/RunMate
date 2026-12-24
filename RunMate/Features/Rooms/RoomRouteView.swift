@@ -32,6 +32,7 @@ struct RoomRouteView: View {
                 RoomRouteCanvas(totalMeters: currentRoom.totalDistanceMeters)
                     .padding(.bottom, 40)
             }
+            .scrollsClearOfMainTabBar()
             .scrollIndicators(.hidden)
         }
         .background(Color(white: 18 / 255).ignoresSafeArea())
