@@ -7,6 +7,8 @@ struct RoomsView: View {
     @State private var showsJoinRoom = false
     @State private var openedGroup: JourneyRoom?
     @State private var showsGroup = false
+    /// 안내 창에서 고른 다음 화면. 창이 닫히는 도중에 열면 상단 바 유리가 밝은 모양으로 굳어, 다 닫힌 뒤에 엽니다.
+    @State private var openNext: (() -> Void)?
 
     var body: some View {
         NavigationStack {
@@ -79,9 +81,12 @@ struct RoomsView: View {
             }
         }
         .sheet(isPresented: $showsRoomOptions) {
+            openNext?()
+            openNext = nil
+        } content: {
             RoomAddOptionsSheet(
-                onCreateRoom: { showsCreateRoom = true },
-                onJoinRoom: { showsJoinRoom = true }
+                onCreateRoom: { openNext = { showsCreateRoom = true } },
+                onJoinRoom: { openNext = { showsJoinRoom = true } }
             )
             .presentationDetents([.height(428)])
             .presentationDragIndicator(.visible)
