@@ -140,16 +140,7 @@ struct RoomRankingView: View {
         .toolbarColorScheme(.dark, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
-                Button { dismiss() } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(.black)
-                        .frame(width: 48, height: 48)
-                        .background(Color(white: 0.72), in: Circle())
-                        .overlay { Circle().strokeBorder(.white.opacity(0.2), lineWidth: 1) }
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("뒤로")
+                ToolbarBackButton { dismiss() }.tint(.white)
             }
             ToolbarItem(placement: .principal) {
                 Text("\(room.name) 랭킹")

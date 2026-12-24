@@ -55,7 +55,7 @@ struct MainTabBar: View {
         }
         .padding(4)
         .frame(maxWidth: min(width, 312))
-        .background { glassBackground }
+        .modifier(TabBarGlass())
         .padding(.horizontal, 16)
         .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: selection)
         .accessibilityElement(children: .contain)
@@ -70,13 +70,14 @@ struct MainTabBar: View {
         } label: {
             VStack(spacing: 2) {
                 Image(systemName: tab.symbol)
-                    .font(.system(size: symbolSize, weight: .medium))
+                    .font(.system(size: symbolSize, weight: isSelected ? .bold : .medium))
                     .accessibilityHidden(true)
                 Text(tab.title)
-                    .font(.caption2.weight(.medium))
+                    .font(.caption2.weight(isSelected ? .bold : .medium))
                     .lineLimit(1)
             }
-            .foregroundStyle(isSelected ? Color.black : Color(uiColor: .systemGray))
+            // 회색은 유리 뒤의 배경색에 묻혀 사라지므로 두 탭 모두 검은색으로 쓰고, 선택은 굵기와 바탕으로 구분합니다.
+            .foregroundStyle(.black)
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
             .frame(maxWidth: .infinity, minHeight: 54)
@@ -93,13 +94,14 @@ struct MainTabBar: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("mainTab.\(tab.rawValue)")
     }
+}
 
-    @ViewBuilder
-    private var glassBackground: some View {
+private struct TabBarGlass: ViewModifier {
+    func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
-            Color.clear.glassEffect(.regular, in: .capsule)
+            content.glassEffect(.regular.interactive(), in: .capsule)
         } else {
-            Capsule().fill(.regularMaterial)
+            content.background(.regularMaterial, in: .capsule)
         }
     }
 }

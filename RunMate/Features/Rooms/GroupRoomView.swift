@@ -69,13 +69,7 @@ struct GroupRoomView: View {
         .toolbarColorScheme(.dark, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
-                Button { dismiss() } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 20, weight: .semibold))
-                        .frame(width: 24, height: 24)
-                }
-                .modifier(GroupRoomToolbarButtonStyle())
-                .accessibilityLabel("뒤로")
+                ToolbarBackButton { dismiss() }
             }
             ToolbarItem(placement: .principal) {
                 Text(room.name)
@@ -87,11 +81,8 @@ struct GroupRoomView: View {
                 NavigationLink {
                     RoomRouteView(room: room)
                 } label: {
-                    Image(systemName: "point.bottomleft.forward.to.point.topright.scurvepath")
-                        .font(.system(size: 20, weight: .medium))
-                        .frame(width: 24, height: 24)
+                    GlassCircleIcon(systemName: "point.bottomleft.forward.to.point.topright.scurvepath")
                 }
-                .modifier(GroupRoomToolbarButtonStyle())
                 .accessibilityLabel("여정 루트")
                 .accessibilityIdentifier("groupRoom.route")
             }
@@ -103,11 +94,8 @@ struct GroupRoomView: View {
                     RoomSettingsView(room: room, inviteCode: room.inviteCode,
                                      showsInviteCode: true, showsLeaveButton: true)
                 } label: {
-                    Image(systemName: "gearshape")
-                        .font(.system(size: 20, weight: .medium))
-                        .frame(width: 24, height: 24)
+                    GlassCircleIcon(systemName: "gearshape")
                 }
-                .modifier(GroupRoomToolbarButtonStyle())
                 .accessibilityLabel("방 설정")
                 .accessibilityIdentifier("groupRoom.settings")
             }
@@ -122,25 +110,6 @@ private extension Color {
     static let groupRoomRunning = Color(red: 0, green: 45 / 255, blue: 233 / 255)
     static let groupRoomRunningCard = Color(red: 149 / 255, green: 170 / 255, blue: 1).opacity(0.5)
     static let groupRoomResting = Color(red: 53 / 255, green: 62 / 255, blue: 103 / 255)
-}
-
-/// 어두운 단색 배경에서도 잘 보이도록 밝은 원 위에 검은 아이콘을 올립니다.
-private struct GroupRoomToolbarButtonStyle: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 26, *) {
-            content
-                .foregroundStyle(.black)
-                .buttonStyle(.glassProminent)
-                .buttonBorderShape(.circle)
-                .tint(.white.opacity(0.62))
-        } else {
-            content
-                .foregroundStyle(.black)
-                .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.circle)
-                .tint(.white.opacity(0.62))
-        }
-    }
 }
 
 /// 그룹 방과 개인 방이 같은 체크포인트 진행 상태를 표시합니다.

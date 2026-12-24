@@ -112,17 +112,8 @@ struct RoomSettingsView: View {
         .toolbarColorScheme(.light, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
-                Button { dismiss() } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(.black)
-                        .frame(width: 48, height: 48)
-                        .background(.white.opacity(0.75), in: Circle())
-                        .overlay { Circle().strokeBorder(.white.opacity(0.9), lineWidth: 1) }
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("뒤로")
-                .accessibilityIdentifier("roomSettings.back")
+                ToolbarBackButton { dismiss() }
+                    .accessibilityIdentifier("roomSettings.back")
             }
             ToolbarItem(placement: .principal) {
                 Text("설정")

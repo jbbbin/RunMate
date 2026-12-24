@@ -10,10 +10,6 @@ enum JourneyFont {
     static let caption = Font.custom("Pretendard-Regular", size: 13, relativeTo: .footnote)
 }
 
-extension Color {
-    static let journeySecondaryText = Color(white: 218.0 / 255)
-}
-
 struct JourneyBackground: View {
     let imageName: String
     var dimmed = false
@@ -64,13 +60,13 @@ struct JourneyCheckpointCard: View {
                 Text(room.name)
                     .font(JourneyFont.bodyBold)
                     .lineLimit(1)
-                    .foregroundStyle(Color.journeySecondaryText)
+                    .foregroundStyle(.white)
                     .padding(.bottom, 14)
             }
 
             Text("다음 체크포인트, \(Text("\(room.nextCheckpointName)까지").font(JourneyFont.bodyBold).foregroundStyle(.white))")
                 .font(JourneyFont.body)
-                .foregroundStyle(Color.journeySecondaryText)
+                .foregroundStyle(.white)
             Text("\(room.remainingDistanceMeters.journeyKilometers)Km")
                 .font(JourneyFont.distance).foregroundStyle(.white).monospacedDigit()
                 .padding(.top, 8).padding(.bottom, 8)
@@ -78,7 +74,7 @@ struct JourneyCheckpointCard: View {
                 .progressViewStyle(JourneyProgressStyle())
                 .accessibilityLabel("다음 체크포인트까지의 진행률")
             Text("\(room.targetDistanceMeters.journeyKilometers)km")
-                .font(JourneyFont.caption).foregroundStyle(Color.journeySecondaryText)
+                .font(JourneyFont.caption).foregroundStyle(.white)
                 .frame(maxWidth: .infinity, alignment: .trailing).padding(.top, 6)
 
             JourneyStartButton(action: onStart)
@@ -88,12 +84,26 @@ struct JourneyCheckpointCard: View {
         .padding(.top, showsRoomName ? 29 : 32)
         .padding(.bottom, showsRoomName ? 22 : 24)
         .frame(maxWidth: .infinity, minHeight: showsRoomName ? 273 : 241, alignment: .topLeading)
-        .background {
-            shape.fill(.ultraThinMaterial)
-                .overlay { shape.fill(.black.opacity(0.1)) }
-        }
+        .modifier(JourneyGlassCard(shape: shape))
         .environment(\.colorScheme, .dark)
-        .overlay { shape.strokeBorder(.white.opacity(0.25), lineWidth: 1) }
+    }
+}
+
+/// 배경 그림이 비쳐 보이는 유리 카드.
+///
+/// `ultraThinMaterial`은 뒤를 짙게 흐려 불투명한 판처럼 보이므로 iOS 26부터는 투명한 유리를 씁니다.
+/// 밝은 도시에서도 흰 글자가 읽히도록 유리를 어둡게 물들입니다.
+private struct JourneyGlassCard: ViewModifier {
+    let shape: RoundedRectangle
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.clear.tint(.black.opacity(0.55)), in: shape)
+        } else {
+            content
+                .background { shape.fill(.ultraThinMaterial).overlay { shape.fill(.black.opacity(0.1)) } }
+                .overlay { shape.strokeBorder(.white.opacity(0.25), lineWidth: 1) }
+        }
     }
 }
 

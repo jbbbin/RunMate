@@ -121,17 +121,7 @@ struct CreateRoomView: View {
     @ToolbarContentBuilder
     private var roomFlowBackButton: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
-            Button {
-                dismiss()
-            } label: {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 20, weight: .semibold))
-                    .frame(width: 32, height: 32)
-            }
-            .buttonStyle(.bordered)
-            .buttonBorderShape(.circle)
-            .tint(.white.opacity(0.62))
-            .accessibilityLabel("뒤로")
+            ToolbarBackButton { dismiss() }.tint(.white)
         }
         ToolbarItem(placement: .principal) {
             Text(step == .naming ? "방 생성" : "방 생성 완료")
