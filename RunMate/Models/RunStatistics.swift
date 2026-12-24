@@ -56,19 +56,6 @@ extension [RunRecord] {
 private extension RunRecord {
     /// 잘못 저장된 거리가 합계를 망치지 않게 합니다.
     var validMeters: Double { distanceMeters.isFinite ? Swift.max(distanceMeters, 0) : 0 }
-
-    /// 달린 시간(초) 구간마다의 거리. 1분 기록이 없으면 처음부터 끝까지 같은 속도로 달렸다고 봅니다.
-    /// 다 더하면 `validMeters`와 같습니다.
-    var parts: [(start: Double, end: Double, meters: Double)] {
-        let duration = Double(Swift.max(durationSeconds, 0))
-        let minutes = (minuteMeters ?? []).map { $0.isFinite ? Swift.max($0, 0) : 0 }
-        let sum = minutes.reduce(0, +)
-        guard sum > 0 else { return [(0, duration, validMeters)] }
-        return minutes.enumerated().map { index, meters in
-            let end = index == minutes.count - 1 ? duration : Double(index + 1) * 60
-            return (Double(index) * 60, end, validMeters * meters / sum)
-        }
-    }
 }
 
 /// 한 기간의 러닝 통계. 화면과 상관없이 계산만 합니다.
@@ -89,9 +76,6 @@ struct RunStatistics {
     let records: [RunRecord]
     /// 막대를 모두 더하면 항상 `distanceMeters`와 같습니다.
     let buckets: [Bucket]
-    /// 일간 그래프의 가로축. 막대 사이 경계마다 달린 시간(분)을 적고, 맨 끝에는 총 러닝 시간을 적습니다.
-    /// 일간이 아니면 비어 있고 막대 이름을 그대로 씁니다.
-    let axisLabels: [String]
 
     init(records: [RunRecord], period: RunPeriod, date: Date, calendar: Calendar = .running) {
         let interval = period.interval(containing: date, calendar: calendar)
@@ -99,11 +83,9 @@ struct RunStatistics {
         self.period = period
         self.interval = interval
         self.records = records
-        if period == .daily {
-            (buckets, axisLabels) = Self.elapsedBuckets(records)
-        } else {
-            buckets = Self.dateBuckets(records, period: period, interval: interval, calendar: calendar)
-            axisLabels = []
+        buckets = switch period {
+        case .daily: Self.hourlyBuckets(records, calendar: calendar)
+        case .weekly, .monthly, .yearly: Self.dateBuckets(records, period: period, interval: interval, calendar: calendar)
         }
     }
 
@@ -130,44 +112,27 @@ struct RunStatistics {
         return seconds > 0 ? beats / seconds : nil
     }
 
-    /// 그날 달린 시간을 처음부터 이어 붙여 같은 길이로 나눕니다. 여러 번 달렸으면 먼저 달린 것부터 이어집니다.
-    /// 쉬거나 달리지 않은 시간은 들어가지 않습니다.
-    private static func elapsedBuckets(_ records: [RunRecord]) -> (buckets: [Bucket], axisLabels: [String]) {
-        let records = records.sorted { $0.startedAt < $1.startedAt }
-        let total = records.reduce(0) { $0 + max($1.durationSeconds, 0) }
-        guard !records.isEmpty else { return ([], []) }
-        // 막대가 6개를 넘지 않는 가장 짧은 간격(분).
-        let step = [1, 2, 5, 10, 20, 30, 60, 120, 240].first { $0 * 60 * 6 >= total } ?? 480
-        let stepSeconds = Double(step * 60)
-        let count = max(Int((Double(total) / stepSeconds).rounded(.up)), 1)
-        var meters = Array(repeating: 0.0, count: count)
-
-        var offset = 0.0
+    /// 하루를 0시부터 23시까지 한 시간씩 나눕니다.
+    ///
+    /// 기록에는 시작, 끝, 거리만 있어서 그 사이를 같은 속도로 달렸다고 보고 거리를 나눕니다.
+    /// 전날 밤에 시작한 러닝은 자정 전에 달린 만큼이 끝난 날의 23시 막대에 들어갑니다. 그래야 막대의 합이 그날 거리와 같습니다.
+    private static func hourlyBuckets(_ records: [RunRecord], calendar: Calendar) -> [Bucket] {
+        var meters = Array(repeating: 0.0, count: 24)
         for record in records {
-            let duration = Double(max(record.durationSeconds, 0))
-            for part in record.parts {
-                let start = offset + min(part.start, duration)
-                let end = offset + min(part.end, duration)
-                for index in min(Int(start / stepSeconds), count - 1)..<count {
-                    let from = max(start, Double(index) * stepSeconds)
-                    let to = min(end, Double(index + 1) * stepSeconds)
-                    if end <= start {
-                        meters[index] += part.meters
-                        break
-                    }
-                    guard to > from else { break }
-                    meters[index] += part.meters * (to - from) / (end - start)
-                }
+            let total = record.finishedAt.timeIntervalSince(record.startedAt)
+            guard total > 0 else {
+                meters[calendar.component(.hour, from: record.finishedAt)] += record.validMeters
+                continue
             }
-            offset += duration
+            var start = record.startedAt
+            while start < record.finishedAt {
+                let nextHour = calendar.dateInterval(of: .hour, for: start)?.end ?? record.finishedAt
+                let end = min(nextHour, record.finishedAt)
+                meters[calendar.component(.hour, from: start)] += record.validMeters * end.timeIntervalSince(start) / total
+                start = end
+            }
         }
-        let buckets = meters.enumerated().map {
-            Bucket(label: "\($0.offset * step)~\(($0.offset + 1) * step)분", distanceMeters: $0.element)
-        }
-        let end = total >= 3_600
-            ? String(format: "%d:%02d:%02d", total / 3_600, total / 60 % 60, total % 60)
-            : String(format: "%d:%02d", total / 60, total % 60)
-        return (buckets, (0..<count).map { "\($0 * step)" } + [end])
+        return meters.enumerated().map { Bucket(label: "\($0.offset)시", distanceMeters: $0.element) }
     }
 
     /// 주간은 요일, 월간은 주, 연간은 달로 나눕니다. 월간의 첫 주와 마지막 주에는 그 달의 날짜만 들어갑니다.

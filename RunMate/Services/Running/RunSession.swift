@@ -84,7 +84,6 @@ final class RunSession: Identifiable {
     /// 평균 심박수를 구하려고 달리는 동안 받은 값을 모읍니다.
     @ObservationIgnored private var heartRateSum: Double = 0
     @ObservationIgnored private var heartRateCount = 0
-    @ObservationIgnored private var splits = RunSplits()
     @ObservationIgnored private var passedCheckpointName: String?
     /// 워치가 깨어났다고 답했는지.
     @ObservationIgnored private var watchLaunched = false
@@ -314,7 +313,6 @@ final class RunSession: Identifiable {
 
     private func setDistance(_ meters: Double) {
         distanceMeters = max(meters, 0)
-        splits.add(elapsed: clock.elapsed(at: .now), meters: distanceMeters)
         guard passedCheckpointName == nil,
               journey.reachesCheckpoint(afterRunning: distanceMeters),
               let name = journey.nextCheckpointName else { return }
@@ -331,7 +329,6 @@ final class RunSession: Identifiable {
         tracker.stop()
         clock.pause(at: now)
         let duration = max(duration, 0)
-        splits.add(elapsed: duration, meters: distanceMeters)
         let result = RunResult(
             distanceMeters: distanceMeters,
             duration: duration,
@@ -339,8 +336,7 @@ final class RunSession: Identifiable {
             finishedAt: now,
             passedCheckpointName: passedCheckpointName,
             source: measurer == .watch ? .watch : .phone,
-            averageHeartRate: heartRateCount > 0 ? heartRateSum / Double(heartRateCount) : nil,
-            minuteMeters: splits.minuteMeters
+            averageHeartRate: heartRateCount > 0 ? heartRateSum / Double(heartRateCount) : nil
         )
         // 도착 화면이 떠 있던 채로 끝났다면 결과 화면이 가려지지 않게 내립니다. (결과 화면이 같은 소식을 전합니다.)
         arrivedCheckpointName = nil

@@ -18,7 +18,6 @@ final class RunRecordStore {
         var finishedAt: Date
         var roomIDs: [String]
         var averageHeartRate: Double?
-        var minuteMeters: [Double]?
         var isUploaded = false
     }
 
@@ -58,8 +57,7 @@ final class RunRecordStore {
             startedAt: result.startedAt,
             finishedAt: max(result.finishedAt, result.startedAt),
             roomIDs: roomIDs,
-            averageHeartRate: result.averageHeartRate,
-            minuteMeters: result.minuteMeters
+            averageHeartRate: result.averageHeartRate
         ))
         sortAndSave()
         return true
@@ -79,7 +77,7 @@ final class RunRecordStore {
             return Entry(
                 id: id, distanceMeters: record.distanceMeters, durationSeconds: record.durationSeconds,
                 startedAt: record.startedAt, finishedAt: record.finishedAt, roomIDs: record.roomIDs,
-                averageHeartRate: record.averageHeartRate, minuteMeters: record.minuteMeters, isUploaded: true
+                averageHeartRate: record.averageHeartRate, isUploaded: true
             )
         }
         guard !new.isEmpty else { return }
@@ -114,8 +112,7 @@ extension RunRecordStore.Entry {
     func record(userID: String) -> RunRecord {
         RunRecord(
             id: id, userID: userID, distanceMeters: distanceMeters, durationSeconds: durationSeconds,
-            startedAt: startedAt, finishedAt: finishedAt, roomIDs: roomIDs, averageHeartRate: averageHeartRate,
-            minuteMeters: minuteMeters
+            startedAt: startedAt, finishedAt: finishedAt, roomIDs: roomIDs, averageHeartRate: averageHeartRate
         )
     }
 }

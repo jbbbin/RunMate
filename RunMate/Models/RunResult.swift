@@ -18,8 +18,6 @@ struct RunResult: Equatable {
     var source: Source
     /// 분당 평균 심박수. 워치가 쟀을 때만 있습니다.
     var averageHeartRate: Double?
-    /// 1분마다 달린 거리(m).
-    var minuteMeters: [Double] = []
 
     /// 1km를 달리는 데 걸린 평균 시간(초). 거리가 너무 짧으면 `nil`.
     var paceSecondsPerKilometer: Double? {

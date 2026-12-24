@@ -42,7 +42,6 @@ users/{uid}
 users/{uid}/runRecords/{runID}    runID는 러닝마다 만드는 UUID. 같은 기록을 두 번 올려도 하나만 남음
   userID, distanceMeters, durationSeconds, startedAt, finishedAt
   roomIDs: [string]               이 거리를 더한 방들
-  minuteMeters: [number]          1분마다 달린 거리. 일간 그래프에 사용
 ```
 
 **서버에 올리지 않는 것:** 위치(경로·좌표는 저장하지도 않음), 평균 심박수. 심박수는 건강 정보라 따로 동의를 받아야 할 수 있어 기기에만 둡니다. 앱을 다시 설치하면 거리는 돌아오지만 심박수는 돌아오지 않습니다.

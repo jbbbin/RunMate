@@ -240,7 +240,6 @@ struct SingleRoomView: View {
                 .foregroundStyle(.white)
 
             RunDistanceChart(statistics: statistics)
-                .padding(.bottom, 20)
                 .frame(height: Layout.chartHeight)
                 .padding(.top, 27)
         }
@@ -287,22 +286,18 @@ struct SingleRoomView: View {
 private struct RunDistanceChart: View {
     let statistics: RunStatistics
 
+    /// 일간은 막대가 24개라 여섯 시간마다만 이름을 붙입니다.
+    private var labelStep: Int { statistics.period == .daily ? 6 : 1 }
+
     var body: some View {
         let longest = (statistics.buckets.map(\.distanceMeters).max() ?? 0) / 1_000
         let upperBound = max(2, ceil(longest / 2) * 2)
-        // 일간은 막대 사이 경계에, 나머지는 막대 바로 아래에 이름을 붙이려고 막대를 한 칸씩 숫자 축에 놓습니다.
-        let labelsBoundaries = !statistics.axisLabels.isEmpty
-        let labels = labelsBoundaries ? statistics.axisLabels : statistics.buckets.map(\.label)
-        let count = Double(statistics.buckets.count)
-        Chart(Array(statistics.buckets.enumerated()), id: \.offset) { index, bucket in
-            BarMark(x: .value("기간", Double(index) + 0.5), y: .value("거리", bucket.distanceMeters / 1_000),
-                    width: .fixed(min(20, 240 / count * 0.45)))
+        Chart(statistics.buckets) { bucket in
+            BarMark(x: .value("기간", bucket.label), y: .value("거리", bucket.distanceMeters / 1_000),
+                    width: .ratio(statistics.period == .daily ? 0.7 : 0.38))
                 .foregroundStyle(Color(red: 217 / 255, green: 246 / 255, blue: 122 / 255))
                 .cornerRadius(3)
-                .accessibilityLabel(bucket.label)
-                .accessibilityValue("\(bucket.distanceMeters.journeyKilometers)킬로미터")
         }
-        .chartXScale(domain: 0...max(count, 1))
         .chartYScale(domain: 0...upperBound)
         .chartYAxis {
             AxisMarks(position: .leading, values: .automatic(desiredCount: 5)) { value in
@@ -311,23 +306,12 @@ private struct RunDistanceChart: View {
                 AxisValueLabel().foregroundStyle(.white.opacity(0.8))
             }
         }
-        // 기본 축은 경계에서 글자가 어긋나고 맨 끝 글자를 숨겨서 직접 놓습니다.
-        .chartXAxis(.hidden)
-        .chartOverlay { proxy in
-            GeometryReader { geometry in
-                if let plotFrame = proxy.plotFrame {
-                    let plot = geometry[plotFrame]
-                    ForEach(Array(labels.enumerated()), id: \.offset) { index, label in
-                        let x = proxy.position(forX: Double(index) + (labelsBoundaries ? 0 : 0.5)) ?? 0
-                        Text(label)
-                            .font(.caption2)
-                            .foregroundStyle(.white.opacity(0.8))
-                            .fixedSize()
-                            .position(x: plot.minX + x, y: plot.maxY + 12)
-                    }
+        .chartXAxis {
+            AxisMarks { value in
+                if value.index.isMultiple(of: labelStep) {
+                    AxisValueLabel().foregroundStyle(.white.opacity(0.8))
                 }
             }
-            .accessibilityHidden(true)
         }
         .chartPlotStyle { plot in plot.background(.clear) }
         .overlay(alignment: .topLeading) {
