@@ -1,13 +1,23 @@
 # RunMate
 
-기존 MateRun과 같은 화면·모델·이미지·Firebase 의존성을 가진 RunMate 프로젝트입니다.
+친구들과 달린 거리를 모아 서울에서 남극까지 600km를 여행하는 iOS 러닝 앱입니다.
 
-- 열 파일: `RunMate.xcodeproj`
-- Scheme / Target / 앱 이름: `RunMate`
-- Bundle Identifier: `com.jeongbinlee.RunMate`
+- 열 파일: `RunMate.xcodeproj` (Scheme `RunMate`, iOS 17 이상)
 - 앱 시작 파일: `RunMate/App/RunMateApp.swift`
-- 소스 폴더: `RunMate/`
+- 워치와 함께 쓰는 코드: `RunMateShared/`
+- 테스트: `RunMateTests/` (Xcode에서 ⌘U)
 
-Firebase를 연결할 때 위 Bundle ID로 iOS 앱을 등록하고 다운로드한 설정 파일을 `RunMate/Resources/GoogleService-Info.plist`에 넣습니다. 실제 iPhone 실행 시 Xcode의 Signing & Capabilities에서 Team을 선택합니다.
+## 문서
 
-현재 러닝/방 화면과 핀 기능은 로컬 미리보기 데이터로 동작합니다. 이후 개발에는 `RunMate.xcodeproj`를 사용하세요.
+- [구현 체크리스트](docs/checklist.md): 된 것과 남은 것
+- [데이터 구조](docs/data-model.md): 기기와 서버에 무엇을 어떻게 저장하는지
+- [Firebase 연결 방법](docs/firebase-setup.md)
+
+Firebase 설정 파일이 없어도 앱은 실행되고, 프로필과 러닝 기록은 기기에 저장됩니다. 실제 iPhone에서 실행하려면 Signing & Capabilities에서 Team을 선택하세요.
+
+## 개발용 실행 인자
+
+| 인자 | 효과 |
+|---|---|
+| `-RunMateDemoRooms` | 멤버 6명이 있는 예시 그룹 방 추가 (앱을 새로 설치했을 때만) |
+| `-hasCompletedOnboarding YES` | 온보딩 건너뛰기 |

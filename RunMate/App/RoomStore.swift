@@ -7,7 +7,7 @@ import Observation
 @Observable
 final class RoomStore {
     /// 이 기기에서 나를 가리키는 ID. 방을 서버와 연결하면 Firebase 사용자 ID로 바뀝니다.
-    static let selfID = "preview-self"
+    static let selfID = "me"
     private static let storageKey = "RunMate.rooms.v2"
 
     private(set) var rooms: [JourneyRoom]

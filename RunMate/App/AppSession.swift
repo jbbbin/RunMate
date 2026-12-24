@@ -19,6 +19,8 @@ final class AppSession {
     @ObservationIgnored private let firestore = FirestoreService()
     @ObservationIgnored private let storage = StorageService()
     @ObservationIgnored private var isSyncing = false
+    /// 서버 기록은 앱을 다시 설치했을 때만 필요하므로 앱을 켤 때 한 번만 가져옵니다.
+    @ObservationIgnored private var hasFetchedRecords = false
     /// 올리는 도중에 새 변경이 생겨 한 번 더 올려야 하는지.
     @ObservationIgnored private var needsAnotherSync = false
     private static let log = Logger(subsystem: "RunMate", category: "AppSession")
@@ -73,7 +75,10 @@ final class AppSession {
                     try await firestore.saveRunRecord(entry.record(userID: userID))
                     records.markUploaded(entry.id)
                 }
-                records.merge(try await firestore.fetchRunRecords())
+                if !hasFetchedRecords {
+                    records.merge(try await firestore.fetchRunRecords())
+                    hasFetchedRecords = true
+                }
             } catch {
                 Self.log.error("서버에 올리지 못했습니다. 다음에 다시 시도합니다: \(error)")
             }

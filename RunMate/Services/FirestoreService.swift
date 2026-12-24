@@ -26,7 +26,6 @@ struct FirestoreService {
         let snapshot = try await Firestore.firestore()
             .collection("users").document(userID).collection("runRecords")
             .order(by: "startedAt", descending: true)
-            .limit(to: 100)
             .getDocuments()
         return try snapshot.documents.map {
             var record = try $0.data(as: RunRecord.self)

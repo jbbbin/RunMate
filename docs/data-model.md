@@ -1,0 +1,92 @@
+# RunMate 데이터 구조 (초안)
+
+2026-12-24 기준. **지금 동작하는 것**과 **방을 서버에 연결할 때 만들 것**을 나눠 적었습니다.
+
+## 원칙
+
+1. **기기에 먼저 저장하고, 서버는 뒤따라간다.** 인터넷이 없거나 Firebase 설정 파일이 없어도 달리고 기록을 볼 수 있습니다.
+2. **러닝 기록이 유일한 기준이다.** 내 방 거리, 통계, 랭킹은 기록에서 계산합니다. 합계를 따로 저장하지 않아 숫자가 어긋나지 않습니다.
+3. **한 번 달리면 참여한 모든 방에 더해진다.** 러닝을 끝낸 순간에 참여 중인 방의 ID를 기록에 남깁니다. 나중에 들어간 방에는 예전 거리가 들어가지 않습니다.
+4. **사람은 Firebase 사용자 ID(uid)로 구분한다.** 지금은 로그인 화면 없이 게스트(익명) 계정을 자동으로 만듭니다. 나중에 Apple 로그인을 게스트 계정에 연결하면 uid가 그대로라서 데이터를 옮길 필요가 없습니다.
+
+## 여정 거리
+
+[`JourneyLocation.swift`](../RunMateShared/JourneyLocation.swift) 한 곳에서 관리합니다. 방의 거리는 멤버 거리의 합입니다.
+
+| 도시 | 누적 km | 도시 | 누적 km |
+|---|---|---|---|
+| 서울 | 0 (출발) | 마추픽추 | 170 |
+| 수원 | 10 | 파묵칼레 | 225 |
+| 전주 | 25 | 핑크샌드비치 | 285 |
+| 부산 | 50 | 우유니 사막 | 350 |
+| 제주 | 80 | 아이슬란드 | 425 |
+| 사하라 사막 | 120 | 남극 | 505 |
+| | | **완주** | **600** |
+
+## 기기에 저장하는 것 (동작 중)
+
+| 무엇 | 어디 | 코드 |
+|---|---|---|
+| 닉네임, 프로필 사진, 업로드 필요 표시 | `Application Support/Profile.json` | `LocalProfile` |
+| 러닝 기록 전체, 업로드 여부 | `Application Support/RunRecords.json` | `RunRecordStore` |
+| 방 목록, 고정한 방 | UserDefaults `RunMate.rooms.v2` | `RoomStore` |
+
+## 서버: 내 데이터 (코드 작성됨, 실제 Firebase에서는 아직 확인 전)
+
+```
+users/{uid}
+  nickname: string
+  profileImageURL: string?        사진 파일은 Storage users/{uid}/profile.jpg
+  createdAt: timestamp
+
+users/{uid}/runRecords/{runID}    runID는 러닝마다 만드는 UUID. 같은 기록을 두 번 올려도 하나만 남음
+  userID, distanceMeters, durationSeconds, startedAt, finishedAt
+  roomIDs: [string]               이 거리를 더한 방들
+  averageHeartRate: number?       워치로 쟀을 때만
+```
+
+개인 방 "나의 여정"은 서버에 만들지 않습니다. 기록의 `roomIDs`에 `personal`이 들어 있어 기록만으로 되살릴 수 있습니다.
+
+## 서버: 친구 방 (다음 단계, 아직 코드 없음)
+
+```
+rooms/{roomID}
+  name, ownerID, inviteCode, createdAt
+  memberIDs: [uid]                최대 6명. "내가 들어간 방 찾기"와 접근 권한에 사용
+
+rooms/{roomID}/members/{uid}
+  nickname
+  distanceMeters: number          이 방에 더한 누적 거리
+  lastRunMeters: number?          쉬는 중일 때 "이번 러닝"에 표시
+  isRunning, runningStartedAt?, currentRunMeters?, updatedAt
+  joinedAt, leftAt?               나가도 지우지 않고 leftAt만 기록. 여정이 뒤로 가지 않음
+
+rooms/{roomID}/records/{runID}    기록 사본. 친구들의 랭킹과 통계에 사용
+
+inviteCodes/{6자리 숫자}
+  roomID
+```
+
+### 동작별로 쓰는 문서
+
+| 동작 | 한 번에 묶어 쓰는 내용 |
+|---|---|
+| 방 만들기 | `rooms`, 내 `members`, `inviteCodes`. 코드가 이미 있으면 다른 코드로 다시 시도 |
+| 초대 코드로 입장 | 코드로 roomID를 찾고 `memberIDs`에 나를 추가, 내 `members` 생성. 6명이면 거절 |
+| 러닝 시작 | 모든 방의 내 `members`에 `isRunning`, `runningStartedAt` |
+| 달리는 중 | 약 30초마다 `currentRunMeters`, `updatedAt`. 5분 넘게 갱신이 없으면 화면에서 "휴식 중"으로 표시 |
+| 러닝 끝 | 내 `runRecords`와 방마다 `records` 생성, `distanceMeters` 증가. 전부 성공하거나 전부 실패 |
+| 방 나가기 | `memberIDs`에서 나를 빼고 `leftAt` 기록. 방장이면 가장 먼저 들어온 멤버가 방장이 됨. 마지막 멤버가 나가면 방 삭제 |
+
+### 규칙에서 지킬 것
+
+- 방, 멤버, 기록은 `memberIDs`에 있는 사람만 읽을 수 있습니다.
+- `members/{uid}`와 기록은 본인 것만 쓸 수 있습니다.
+- 방 `records`는 만들기만 허용합니다. 인터넷이 끊겨 "러닝 끝"을 다시 보내도 묶음 전체가 거절되므로 거리가 두 번 더해지지 않습니다. 이때 앱은 기록이 이미 있는지 확인하고 업로드 완료로 표시합니다.
+- `inviteCodes`는 코드를 아는 사람만 하나씩 조회할 수 있고, 목록 조회는 막습니다. 6자리는 100만 가지뿐이라 무작위로 맞춰 볼 수 있습니다. 공개 출시 전에는 App Check를 켜거나 코드를 길게 바꾸는 것이 안전합니다.
+- 거리는 각자의 앱이 보내는 값이라 서버가 조작을 완전히 막지는 못합니다. 친구끼리 쓰는 앱이라 받아들이는 것으로 정했습니다.
+
+## 나중에 붙일 것
+
+- Apple 로그인: 게스트 계정에 연결(link). 기기를 바꿔도 기록을 되찾으려면 필요합니다. 게스트 계정은 새 기기로 옮길 수 없습니다.
+- 알림(친구 입장, 러닝 시작): 서버 코드(Cloud Functions)와 유료 요금제(Blaze)가 필요합니다.

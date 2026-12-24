@@ -16,8 +16,6 @@ service cloud.firestore {
         && request.resource.data.nickname is string
         && request.resource.data.nickname.size() > 0
         && request.resource.data.nickname.size() <= 40
-        && request.resource.data.totalDistanceMeters is number
-        && request.resource.data.totalDistanceMeters >= 0
         && request.resource.data.createdAt is timestamp;
 
       match /runRecords/{recordID} {
@@ -30,10 +28,11 @@ service cloud.firestore {
           && request.resource.data.durationSeconds > 0
           && request.resource.data.startedAt is timestamp
           && request.resource.data.finishedAt is timestamp
-          && request.resource.data.finishedAt >= request.resource.data.startedAt;
+          && request.resource.data.finishedAt >= request.resource.data.startedAt
+          && request.resource.data.roomIDs is list;
       }
     }
 
-    // 여정 방은 현재 로컬 미리보기입니다. 서버 연결 시 정원/참가/핀 Rules를 추가합니다.
+    // 방은 아직 기기에만 저장합니다. 서버와 연결할 때 docs/data-model.md의 구조대로 규칙을 추가합니다.
   }
 }
