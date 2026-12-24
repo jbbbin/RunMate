@@ -1,81 +1,36 @@
 import SwiftUI
 
-/// 서버가 제공할 방별 누적 거리와 확정된 여정 순서를 담는 화면 입력값입니다.
-/// `RunRecord`에는 방 ID가 없으므로 사용자 전체 기록으로 이 값을 만들지 않습니다.
-struct RoomRouteData {
-    let roomID: String
-    let cumulativeDistanceMeters: Double
-    let milestones: [RoomRouteMilestone]
-
-    var isValid: Bool {
-        cumulativeDistanceMeters.isFinite && cumulativeDistanceMeters >= 0
-            && !milestones.isEmpty
-            && milestones.allSatisfy {
-                !$0.id.isEmpty && !$0.name.isEmpty
-                    && $0.requiredCumulativeMeters.isFinite && $0.requiredCumulativeMeters >= 0
-            }
-            && Set(milestones.map(\.id)).count == milestones.count
-            && zip(milestones, milestones.dropFirst()).allSatisfy {
-                $0.requiredCumulativeMeters <= $1.requiredCumulativeMeters
-            }
-    }
-}
-
-struct RoomRouteMilestone: Identifiable {
-    let id: String
-    let name: String
-    /// 출발점부터 이 지역까지의 누적 달성 기준입니다. 구간 거리와 구분합니다.
-    let requiredCumulativeMeters: Double
-}
-
 struct RoomRouteView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(RoomStore.self) private var rooms: RoomStore?
 
     let room: JourneyRoom
-    let routeData: RoomRouteData?
-
-    init(room: JourneyRoom, routeData: RoomRouteData? = nil) {
-        self.room = room
-        self.routeData = routeData
-    }
 
     private var currentRoom: JourneyRoom {
         rooms?.rooms.first(where: { $0.id == room.id }) ?? room
     }
 
-    private var currentRoute: RoomRouteData? {
-        guard let routeData, routeData.roomID == currentRoom.id, routeData.isValid else { return nil }
-        return routeData
-    }
+    /// 올림하지 않습니다. 아직 도착하지 않은 도시의 거리가 먼저 보이지 않게 하기 위해서입니다.
+    private var distanceText: String { RunFormat.kilometers(currentRoom.totalDistanceMeters) }
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 0) {
-                Text(currentRoute.map { ($0.cumulativeDistanceMeters / 1_000).formatted(
-                    .number.grouping(.never).precision(.fractionLength(2)).locale(Locale(identifier: "ko_KR"))
-                ) } ?? "—")
+                Text(distanceText)
                     .font(.system(size: 55, weight: .semibold))
                 Text("km")
                     .font(.system(size: 32.5, weight: .regular))
             }
             .foregroundStyle(.white)
             .monospacedDigit()
-            .accessibilityLabel(currentRoute.map {
-                "현재 누적 거리 \(($0.cumulativeDistanceMeters / 1_000).formatted(.number.precision(.fractionLength(2))))킬로미터"
-            } ?? "현재 누적 거리 미연동")
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("현재 누적 거리 \(distanceText)킬로미터")
             .padding(.top, 17)
             .padding(.bottom, 18)
 
             ScrollView {
-                if let currentRoute {
-                    RoomRouteCanvas(route: currentRoute)
-                        .padding(.bottom, 40)
-                } else {
-                    unavailableState
-                        .frame(maxWidth: .infinity)
-                        .padding(.top, 80)
-                }
+                RoomRouteCanvas(totalMeters: currentRoom.totalDistanceMeters)
+                    .padding(.bottom, 40)
             }
             .scrollIndicators(.hidden)
         }
@@ -107,23 +62,6 @@ struct RoomRouteView: View {
         }
         .tint(.white)
     }
-
-    private var unavailableState: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "point.topleft.down.curvedto.point.bottomright.up")
-                .font(.system(size: 32))
-            Text("방별 여정 데이터 미연동")
-                .font(JourneyFont.bodyBold)
-            Text("\(currentRoom.name)의 누적 거리와 마일스톤 기준이 연결되면 루트를 표시해요.")
-                .font(JourneyFont.label)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 30)
-            Text("현재 \(currentRoom.location.name) · 다음 \(currentRoom.nextCheckpointName)")
-                .font(JourneyFont.caption)
-                .padding(.top, 4)
-        }
-        .foregroundStyle(.white.opacity(0.8))
-    }
 }
 
 private enum RoomRouteLayout {
@@ -144,13 +82,14 @@ private enum RoomRouteLayout {
 }
 
 private struct RoomRouteCanvas: View {
-    let route: RoomRouteData
+    let totalMeters: Double
+    private let locations = JourneyLocation.allCases
 
     var body: some View {
         GeometryReader { geometry in
             ZStack {
-                ForEach(0..<max(route.milestones.count - 1, 0), id: \.self) { index in
-                    let reached = route.cumulativeDistanceMeters >= route.milestones[index + 1].requiredCumulativeMeters
+                ForEach(0..<locations.count - 1, id: \.self) { index in
+                    let reached = totalMeters >= locations[index + 1].cumulativeMeters
                     let connector = RoomRouteConnector(index: index)
                     connector
                         .stroke(reached ? Color(white: 0.60) : Color(white: 0.24),
@@ -161,26 +100,26 @@ private struct RoomRouteCanvas: View {
                                                    dash: [5, 5]))
                 }
 
-                ForEach(Array(route.milestones.enumerated()), id: \.element.id) { index, milestone in
+                ForEach(Array(locations.enumerated()), id: \.element.id) { index, location in
                     RoomRouteMilestoneBadge(
-                        milestone: milestone,
-                        isReached: route.cumulativeDistanceMeters >= milestone.requiredCumulativeMeters
+                        name: location.name,
+                        isReached: totalMeters >= location.cumulativeMeters
                     )
                     .position(RoomRouteLayout.center(at: index, width: geometry.size.width))
                 }
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
         }
-        .frame(height: RoomRouteLayout.height(for: route.milestones.count))
+        .frame(height: RoomRouteLayout.height(for: locations.count))
     }
 }
 
 private struct RoomRouteMilestoneBadge: View {
-    let milestone: RoomRouteMilestone
+    let name: String
     let isReached: Bool
 
     var body: some View {
-        Text(milestone.name)
+        Text(name)
             .font(.custom("Pretendard-SemiBold", size: 18))
             .foregroundStyle(Color(white: 34 / 255))
             .lineLimit(1)
@@ -191,7 +130,7 @@ private struct RoomRouteMilestoneBadge: View {
                                   : Color(white: 0.36), in: Circle())
             .overlay { Circle().strokeBorder(.white.opacity(isReached ? 0.12 : 0.30), lineWidth: 1) }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(milestone.name), \(isReached ? "달성" : "미달성")")
+            .accessibilityLabel("\(name), \(isReached ? "달성" : "미달성")")
     }
 }
 
@@ -237,43 +176,19 @@ private struct RoomRouteConnector: Shape {
 
 @MainActor
 private enum RoomRoutePreview {
-    // 이 기준은 화면 검증 전용이며 서비스의 마일스톤 조건으로 사용하지 않습니다.
-    static let milestones = [
-        RoomRouteMilestone(id: "seoul", name: "서울", requiredCumulativeMeters: 0),
-        RoomRouteMilestone(id: "suwon", name: "수원", requiredCumulativeMeters: 30_000),
-        RoomRouteMilestone(id: "jeonju", name: "전주", requiredCumulativeMeters: 90_000),
-        RoomRouteMilestone(id: "yeosu", name: "여수", requiredCumulativeMeters: 100_000),
-        RoomRouteMilestone(id: "busan", name: "부산", requiredCumulativeMeters: 150_000),
-        RoomRouteMilestone(id: "tokyo", name: "도쿄", requiredCumulativeMeters: 250_000),
-        RoomRouteMilestone(id: "almaty", name: "알마티", requiredCumulativeMeters: 400_000),
-        RoomRouteMilestone(id: "paris", name: "파리", requiredCumulativeMeters: 600_000)
-    ]
-
-    static func room(kind: JourneyRoomKind) -> JourneyRoom {
-        let me = RoomMember(id: RoomStore.selfID, nickname: "나")
-        return try! JourneyRoom(
+    static func view(kind: JourneyRoomKind = .group, distance: Double) -> some View {
+        let me = RoomMember(id: RoomStore.selfID, nickname: "나", distanceMeters: distance)
+        let room = try! JourneyRoom(
             id: "route-preview-\(kind.rawValue)", name: kind == .group ? "시시비비" : "나의 여정",
             kind: kind, ownerID: me.id, members: [me]
         )
-    }
-
-    static func view(kind: JourneyRoomKind = .group, distance: Double?) -> some View {
-        let room = room(kind: kind)
-        return NavigationStack {
-            RoomRouteView(
-                room: room,
-                routeData: distance.map {
-                    RoomRouteData(roomID: room.id, cumulativeDistanceMeters: $0, milestones: milestones)
-                }
-            )
-        }
+        return NavigationStack { RoomRouteView(room: room) }
     }
 }
 
 #Preview("초기 · 0km") { RoomRoutePreview.view(distance: 0) }
-#Preview("일부 달성 · 그룹") { RoomRoutePreview.view(distance: 92_510) }
-#Preview("다음 마일스톤 직전") { RoomRoutePreview.view(distance: 99_999) }
-#Preview("달성 기준과 일치") { RoomRoutePreview.view(distance: 100_000) }
-#Preview("모든 마일스톤 달성") { RoomRoutePreview.view(distance: 600_000) }
+#Preview("제주까지 · 그룹") { RoomRoutePreview.view(distance: 92_510) }
+#Preview("사하라 사막 직전") { RoomRoutePreview.view(distance: 119_999) }
+#Preview("사하라 사막 도착") { RoomRoutePreview.view(distance: 120_000) }
+#Preview("완주") { RoomRoutePreview.view(distance: JourneyLocation.finishMeters) }
 #Preview("개인 방") { RoomRoutePreview.view(kind: .personal, distance: 92_510) }
-#Preview("미연동") { RoomRoutePreview.view(distance: nil) }

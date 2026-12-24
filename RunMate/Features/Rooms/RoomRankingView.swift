@@ -1,25 +1,10 @@
 import SwiftUI
 
-enum RankingPeriod: String, CaseIterable, Identifiable {
-    case daily = "일간"
-    case weekly = "주간"
-    case monthly = "월간"
-
-    var id: Self { self }
-
-    var calendarComponent: Calendar.Component {
-        switch self {
-        case .daily: .day
-        case .weekly: .weekOfYear
-        case .monthly: .month
-        }
-    }
-}
-
 private struct RankedRoomMember: Identifiable {
     let member: RoomMember
     let rank: Int
-    let distanceMeters: Double
+    /// 이 기간에 달린 거리(m). 기록을 아직 받아올 수 없는 멤버는 `nil`입니다.
+    let distanceMeters: Double?
     let progress: Double
 
     var id: String { member.id }
@@ -27,83 +12,59 @@ private struct RankedRoomMember: Identifiable {
 
 struct RoomRankingView: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(AppSession.self) private var session: AppSession?
+    @Environment(RunRecordStore.self) private var recordStore: RunRecordStore?
 
     let room: JourneyRoom
-    /// nil은 미연동, 빈 배열은 조회 결과가 실제로 0건인 상태입니다.
-    let records: [RunRecord]?
-    let previewCurrentUserID: String?
-    let referenceDate: Date
+    private let injectedRecords: [RunRecord]?
+    private let injectedDate: Date?
+    private let calendar = Calendar.running
 
-    @State private var selectedPeriod: RankingPeriod
+    @State private var selectedPeriod: RunPeriod
     @State private var periodOffset = 0
 
+    /// `records`에는 모든 멤버의 기록을 넣습니다. 넣지 않으면 이 기기에 있는 내 기록만 씁니다.
     init(
         room: JourneyRoom,
         records: [RunRecord]? = nil,
-        previewCurrentUserID: String? = nil,
-        referenceDate: Date = .now,
-        initialPeriod: RankingPeriod = .weekly
+        referenceDate: Date? = nil,
+        initialPeriod: RunPeriod = .weekly
     ) {
         self.room = room
-        self.records = records
-        self.previewCurrentUserID = previewCurrentUserID
-        self.referenceDate = referenceDate
+        injectedRecords = records
+        injectedDate = referenceDate
         _selectedPeriod = State(initialValue: initialPeriod)
     }
 
-    /// 프로젝트에 주간 기준이 없어 임시로 월요일 시작, 현지 시간대를 사용합니다.
-    private var rankingCalendar: Calendar {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.locale = Locale(identifier: "ko_KR")
-        calendar.timeZone = .current
-        calendar.firstWeekday = 2
-        calendar.minimumDaysInFirstWeek = 1
-        return calendar
-    }
-
     private var displayedInterval: DateInterval {
-        let component = selectedPeriod.calendarComponent
-        let shiftedDate = rankingCalendar.date(byAdding: component, value: periodOffset, to: referenceDate) ?? referenceDate
-        return rankingCalendar.dateInterval(of: component, for: shiftedDate)
-            ?? DateInterval(start: rankingCalendar.startOfDay(for: shiftedDate), duration: 86_400)
+        let today = injectedDate ?? .now
+        let date = calendar.date(byAdding: selectedPeriod.component, value: periodOffset, to: today) ?? today
+        return selectedPeriod.interval(containing: date, calendar: calendar)
     }
 
-    private var currentUserID: String? {
-        if let previewCurrentUserID { return previewCurrentUserID }
-        if let userID = session?.userID, room.members.contains(where: { $0.id == userID }) { return userID }
-        // 현재 RoomStore의 방은 Firebase UID와 분리된 로컬 Preview 데이터입니다.
-        return room.members.contains(where: { $0.id == RoomStore.selfID })
-            ? RoomStore.selfID : nil
-    }
-
-    private var rankedMembers: [RankedRoomMember]? {
-        guard let records else { return nil }
-        let interval = displayedInterval
-        let roomIDs = Set(room.members.map(\.id))
-        var distances: [String: Double] = [:]
-        for record in records where roomIDs.contains(record.userID)
-            && interval.contains(record.finishedAt)
-            && record.distanceMeters.isFinite && record.distanceMeters > 0 {
-            distances[record.userID, default: 0] += record.distanceMeters
+    /// 친구들의 기록은 방을 서버와 연결해야 받을 수 있습니다. 그전에는 0km로 단정하지 않고 거리를 비워 둡니다.
+    private var rankedMembers: [RankedRoomMember] {
+        let records = (injectedRecords ?? recordStore?.records(inRoom: room.id) ?? []).finished(in: displayedInterval)
+        let members = room.members.map { member -> (member: RoomMember, meters: Double?) in
+            let isKnown = injectedRecords != nil || member.id == RoomStore.selfID
+            return (member, isKnown ? records.filter { $0.userID == member.id }.totalMeters : nil)
         }
-        let sorted = room.members.enumerated().sorted { lhs, rhs in
-            let left = distances[lhs.element.id, default: 0]
-            let right = distances[rhs.element.id, default: 0]
+        let sorted = members.enumerated().sorted { lhs, rhs in
+            let left = lhs.element.meters ?? -1
+            let right = rhs.element.meters ?? -1
             return left == right ? lhs.offset < rhs.offset : left > right
-        }
-        let firstDistance = sorted.first.map { distances[$0.element.id, default: 0] } ?? 0
+        }.map(\.element)
+        let longest = sorted.first?.meters ?? 0
         return sorted.enumerated().map { index, item in
-            let distance = distances[item.element.id, default: 0]
-            return RankedRoomMember(
-                member: item.element, rank: index + 1, distanceMeters: distance,
-                progress: firstDistance > 0 ? distance / firstDistance : 0
+            RankedRoomMember(
+                member: item.member, rank: index + 1, distanceMeters: item.meters,
+                progress: longest > 0 ? (item.meters ?? 0) / longest : 0
             )
         }
     }
 
     var body: some View {
-        VStack(spacing: 0) {
+        let rankedMembers = rankedMembers
+        return VStack(spacing: 0) {
             periodSelector
                 .padding(.horizontal, 16)
                 .padding(.top, 20)
@@ -112,31 +73,20 @@ struct RoomRankingView: View {
 
             ScrollView {
                 VStack(spacing: 0) {
-                    if let rankedMembers, let leader = rankedMembers.first {
+                    if let leader = rankedMembers.first {
                         RankingLeader(nickname: leader.member.nickname)
-                    } else {
-                        ContentUnavailableView(
-                            "기간별 랭킹을 불러올 수 없어요",
-                            systemImage: "figure.run",
-                            description: Text("방 멤버의 러닝 기록 연동이 필요해요.")
-                        )
-                        .foregroundStyle(.white)
-                        .frame(height: 307)
-                        .frame(maxWidth: .infinity)
                     }
 
                     periodControls
                         .padding(.top, 18)
                         .padding(.bottom, 20)
 
-                    if let rankedMembers {
-                        LazyVStack(spacing: 8) {
-                            ForEach(rankedMembers) { item in
-                                RankingRow(item: item, isCurrentUser: item.id == currentUserID)
-                            }
+                    LazyVStack(spacing: 8) {
+                        ForEach(rankedMembers) { item in
+                            RankingRow(item: item, isCurrentUser: item.id == RoomStore.selfID)
                         }
-                        .padding(.horizontal, 19)
                     }
+                    .padding(.horizontal, 19)
                 }
                 .padding(.bottom, 32)
             }
@@ -171,7 +121,7 @@ struct RoomRankingView: View {
 
     private var periodSelector: some View {
         HStack(spacing: 0) {
-            ForEach(RankingPeriod.allCases) { period in
+            ForEach([RunPeriod.daily, .weekly, .monthly]) { period in
                 Button {
                     selectedPeriod = period
                 } label: {
@@ -230,22 +180,18 @@ struct RoomRankingView: View {
 
     private var periodLabel: String {
         let start = displayedInterval.start
-        let month = rankingCalendar.component(.month, from: start)
+        let month = calendar.component(.month, from: start)
         switch selectedPeriod {
         case .daily:
-            return "\(month)월 \(rankingCalendar.component(.day, from: start))일"
-        case .monthly:
+            return "\(month)월 \(calendar.component(.day, from: start))일"
+        case .monthly, .yearly:
             return "\(month)월"
         case .weekly:
-            let end = rankingCalendar.date(byAdding: .day, value: 6, to: start) ?? start
-            let firstOfMonth = rankingCalendar.date(from: rankingCalendar.dateComponents([.year, .month], from: start)) ?? start
-            let firstWeekday = rankingCalendar.component(.weekday, from: firstOfMonth)
-            let daysToMonday = (2 - firstWeekday + 7) % 7
-            let firstMonday = rankingCalendar.date(byAdding: .day, value: daysToMonday, to: firstOfMonth) ?? firstOfMonth
-            let weekNumber = max(1, (rankingCalendar.dateComponents([.day], from: firstMonday, to: start).day ?? 0) / 7 + 1)
-            let endMonth = rankingCalendar.component(.month, from: end)
-            let endDay = rankingCalendar.component(.day, from: end)
-            return "\(month)월 \(weekNumber)주차  (\(month).\(rankingCalendar.component(.day, from: start)) - \(endMonth).\(endDay))"
+            let end = calendar.date(byAdding: .day, value: 6, to: start) ?? start
+            let week = calendar.weekOfMonth(for: start).week
+            let endMonth = calendar.component(.month, from: end)
+            let endDay = calendar.component(.day, from: end)
+            return "\(month)월 \(week)주차  (\(month).\(calendar.component(.day, from: start)) - \(endMonth).\(endDay))"
         }
     }
 }
@@ -328,7 +274,7 @@ private struct RankingRow: View {
 
     var body: some View {
         HStack(spacing: 22) {
-            Text("\(item.rank)")
+            Text(item.distanceMeters == nil ? "—" : "\(item.rank)")
                 .font(JourneyFont.bodyBold)
                 .foregroundStyle(.white)
                 .frame(width: 42, height: 42)
@@ -339,8 +285,9 @@ private struct RankingRow: View {
                     Text(item.member.nickname)
                         .lineLimit(1)
                     Spacer(minLength: 8)
-                    Text("\(item.distanceMeters.journeyKilometers)km")
+                    Text(item.distanceMeters.map { "\($0.journeyKilometers)km" } ?? "—")
                         .monospacedDigit()
+                        .accessibilityLabel(item.distanceMeters.map { "\($0.journeyKilometers)킬로미터" } ?? "기록을 아직 볼 수 없음")
                 }
                 .font(JourneyFont.bodyBold)
                 .foregroundStyle(.white)
@@ -355,6 +302,7 @@ private struct RankingRow: View {
                 }
                 .frame(height: 8)
                 .accessibilityLabel("1위 거리 대비 \(Int(item.progress * 100))퍼센트")
+                .accessibilityHidden(item.distanceMeters == nil)
             }
         }
         .frame(height: 64)
@@ -427,13 +375,16 @@ private enum RankingPreview {
 }
 #Preview("현재 사용자 1위") {
     let room = RankingPreview.room(count: 6)
-    NavigationStack { RoomRankingView(room: room, records: RankingPreview.records(for: room, currentUserFirst: true), previewCurrentUserID: RoomStore.selfID, referenceDate: RankingPreview.date) }
+    NavigationStack { RoomRankingView(room: room, records: RankingPreview.records(for: room, currentUserFirst: true), referenceDate: RankingPreview.date) }
 }
 #Preview("현재 사용자 하위") {
     let room = RankingPreview.room(count: 6)
-    NavigationStack { RoomRankingView(room: room, records: RankingPreview.records(for: room), previewCurrentUserID: RoomStore.selfID, referenceDate: RankingPreview.date) }
+    NavigationStack { RoomRankingView(room: room, records: RankingPreview.records(for: room), referenceDate: RankingPreview.date) }
 }
 #Preview("모두 0km") {
     let room = RankingPreview.room(count: 6)
-    NavigationStack { RoomRankingView(room: room, records: [], previewCurrentUserID: RoomStore.selfID, referenceDate: RankingPreview.date) }
+    NavigationStack { RoomRankingView(room: room, records: [], referenceDate: RankingPreview.date) }
+}
+#Preview("친구 기록 연결 전") {
+    NavigationStack { RoomRankingView(room: RankingPreview.room(count: 6)) }
 }

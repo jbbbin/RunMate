@@ -1,0 +1,163 @@
+import Foundation
+
+/// 통계와 랭킹에서 고르는 기간.
+enum RunPeriod: String, CaseIterable, Identifiable {
+    case daily = "일간"
+    case weekly = "주간"
+    case monthly = "월간"
+    case yearly = "연간"
+
+    var id: Self { self }
+
+    var component: Calendar.Component {
+        switch self {
+        case .daily: .day
+        case .weekly: .weekOfYear
+        case .monthly: .month
+        case .yearly: .year
+        }
+    }
+
+    /// `date`가 들어 있는 하루, 한 주, 한 달, 한 해.
+    func interval(containing date: Date, calendar: Calendar = .running) -> DateInterval {
+        calendar.dateInterval(of: component, for: date)
+            ?? DateInterval(start: calendar.startOfDay(for: date), duration: 86_400)
+    }
+}
+
+extension Calendar {
+    /// 통계와 랭킹이 함께 쓰는 달력. 현지 시간이고 한 주는 월요일에 시작합니다.
+    static var running: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = Locale(identifier: "ko_KR")
+        calendar.timeZone = .current
+        calendar.firstWeekday = 2
+        return calendar
+    }
+
+    /// `date`가 든 주를 "몇 년 몇 월 몇 주차"로 부를 때의 숫자.
+    /// 두 달에 걸친 주는 월요일이 있는 달로 셉니다. 그래야 서로 다른 두 주가 같은 이름을 갖지 않습니다.
+    func weekOfMonth(for date: Date) -> (year: Int, month: Int, week: Int) {
+        let monday = dateInterval(of: .weekOfYear, for: date)?.start ?? date
+        let parts = dateComponents([.year, .month, .day], from: monday)
+        return (parts.year ?? 0, parts.month ?? 1, ((parts.day ?? 1) - 1) / 7 + 1)
+    }
+}
+
+extension [RunRecord] {
+    /// 이 기간에 끝난 기록. 자정에 딱 맞춰 끝난 러닝은 새 날에만 넣습니다.
+    func finished(in interval: DateInterval) -> [RunRecord] {
+        filter { $0.finishedAt >= interval.start && $0.finishedAt < interval.end }
+    }
+
+    var totalMeters: Double { reduce(0) { $0 + $1.validMeters } }
+}
+
+private extension RunRecord {
+    /// 잘못 저장된 거리가 합계를 망치지 않게 합니다.
+    var validMeters: Double { distanceMeters.isFinite ? Swift.max(distanceMeters, 0) : 0 }
+}
+
+/// 한 기간의 러닝 통계. 화면과 상관없이 계산만 합니다.
+///
+/// 러닝은 끝난 날의 기록입니다. 자정을 넘긴 러닝도 거리와 시간을 나누지 않고 모두 끝난 날에 더합니다.
+/// 랭킹도 같은 기준이라 두 화면의 숫자가 어긋나지 않습니다.
+struct RunStatistics {
+    /// 차트의 막대 하나.
+    struct Bucket: Identifiable, Equatable {
+        let label: String
+        let distanceMeters: Double
+        var id: String { label }
+    }
+
+    let period: RunPeriod
+    let interval: DateInterval
+    /// 이 기간에 끝난 기록.
+    let records: [RunRecord]
+    /// 막대를 모두 더하면 항상 `distanceMeters`와 같습니다.
+    let buckets: [Bucket]
+
+    init(records: [RunRecord], period: RunPeriod, date: Date, calendar: Calendar = .running) {
+        let interval = period.interval(containing: date, calendar: calendar)
+        let records = records.finished(in: interval)
+        self.period = period
+        self.interval = interval
+        self.records = records
+        buckets = switch period {
+        case .daily: Self.hourlyBuckets(records, calendar: calendar)
+        case .weekly, .monthly, .yearly: Self.dateBuckets(records, period: period, interval: interval, calendar: calendar)
+        }
+    }
+
+    var distanceMeters: Double { records.totalMeters }
+
+    var durationSeconds: Int { records.reduce(0) { $0 + max($1.durationSeconds, 0) } }
+
+    /// 1km를 달리는 데 걸린 평균 시간(초). 거리나 시간이 없는 기록은 뺍니다.
+    var paceSecondsPerKilometer: Double? {
+        let valid = records.filter { $0.validMeters > 0 && $0.durationSeconds > 0 }
+        guard !valid.isEmpty else { return nil }
+        return Double(valid.reduce(0) { $0 + $1.durationSeconds }) / (valid.totalMeters / 1_000)
+    }
+
+    /// 분당 평균 심박수. 오래 달린 기록일수록 크게 반영하고, 심박수가 없는 기록은 뺍니다.
+    var averageHeartRate: Double? {
+        var beats = 0.0
+        var seconds = 0.0
+        for record in records where record.durationSeconds > 0 {
+            guard let rate = record.averageHeartRate, rate.isFinite, rate > 0 else { continue }
+            beats += rate * Double(record.durationSeconds)
+            seconds += Double(record.durationSeconds)
+        }
+        return seconds > 0 ? beats / seconds : nil
+    }
+
+    /// 하루를 0시부터 23시까지 한 시간씩 나눕니다.
+    ///
+    /// 기록에는 시작, 끝, 거리만 있어서 그 사이를 같은 속도로 달렸다고 보고 거리를 나눕니다.
+    /// 전날 밤에 시작한 러닝은 자정 전에 달린 만큼이 끝난 날의 23시 막대에 들어갑니다. 그래야 막대의 합이 그날 거리와 같습니다.
+    private static func hourlyBuckets(_ records: [RunRecord], calendar: Calendar) -> [Bucket] {
+        var meters = Array(repeating: 0.0, count: 24)
+        for record in records {
+            let total = record.finishedAt.timeIntervalSince(record.startedAt)
+            guard total > 0 else {
+                meters[calendar.component(.hour, from: record.finishedAt)] += record.validMeters
+                continue
+            }
+            var start = record.startedAt
+            while start < record.finishedAt {
+                let nextHour = calendar.dateInterval(of: .hour, for: start)?.end ?? record.finishedAt
+                let end = min(nextHour, record.finishedAt)
+                meters[calendar.component(.hour, from: start)] += record.validMeters * end.timeIntervalSince(start) / total
+                start = end
+            }
+        }
+        return meters.enumerated().map { Bucket(label: "\($0.offset)시", distanceMeters: $0.element) }
+    }
+
+    /// 주간은 요일, 월간은 주, 연간은 달로 나눕니다. 월간의 첫 주와 마지막 주에는 그 달의 날짜만 들어갑니다.
+    private static func dateBuckets(
+        _ records: [RunRecord], period: RunPeriod, interval: DateInterval, calendar: Calendar
+    ) -> [Bucket] {
+        let unit: Calendar.Component = switch period {
+        case .daily, .weekly: .day
+        case .monthly: .weekOfYear
+        case .yearly: .month
+        }
+        var buckets: [Bucket] = []
+        var start = interval.start
+        while start < interval.end {
+            let end = calendar.dateInterval(of: unit, for: start)?.end ?? interval.end
+            let number = buckets.count + 1
+            let label = switch period {
+            case .daily, .weekly: ["월", "화", "수", "목", "금", "토", "일"][min(buckets.count, 6)]
+            case .monthly: "\(number)주"
+            case .yearly: "\(number)"
+            }
+            let bucket = DateInterval(start: start, end: min(end, interval.end))
+            buckets.append(Bucket(label: label, distanceMeters: records.finished(in: bucket).totalMeters))
+            start = bucket.end
+        }
+        return buckets
+    }
+}

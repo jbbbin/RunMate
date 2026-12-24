@@ -1,30 +1,7 @@
 import SwiftUI
 import Charts
 
-/// 실제 서비스는 방 ID로 조회한 기록만 `.loaded`로 전달해야 합니다.
-/// nil이나 사용자 전체 기록을 빈 방 기록으로 간주하지 않습니다.
-enum SingleRoomRecordState {
-    case unlinked
-    case loading
-    case failed
-    case loaded(roomID: String, records: [RunRecord])
-}
-
-enum SingleRoomPeriod: String, CaseIterable, Identifiable {
-    case daily = "일간"
-    case weekly = "주간"
-    case monthly = "월간"
-    case yearly = "연간"
-
-    var id: Self { self }
-    var component: Calendar.Component {
-        switch self {
-        case .daily: .day
-        case .weekly: .weekOfYear
-        case .monthly: .month
-        case .yearly: .year
-        }
-    }
+private extension RunPeriod {
     var chartTitle: String {
         switch self {
         case .daily: "시간별 러닝 거리"
@@ -36,25 +13,19 @@ enum SingleRoomPeriod: String, CaseIterable, Identifiable {
     var pickerTitle: String { "\(rawValue) 선택" }
 }
 
-/// 일간 차트의 시간 구간 데이터는 RunRecord에 없으므로 별도로 전달받습니다.
-struct SingleRoomHourlyDistance: Identifiable {
-    let hourLabel: String
-    let distanceMeters: Double
-    var id: String { hourLabel }
-}
-
 struct SingleRoomView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(RoomStore.self) private var rooms: RoomStore?
+    @Environment(RunRecordStore.self) private var recordStore: RunRecordStore?
 
     private let initialRoom: JourneyRoom
-    let recordState: SingleRoomRecordState
-    let hourlyDistances: [SingleRoomHourlyDistance]?
-    let hourlyDate: Date?
+    private let injectedRecords: [RunRecord]?
+    private let calendar = Calendar.running
 
-    @State private var selectedPeriod: SingleRoomPeriod
-    @State private var selectedDate: Date
-    @State private var draftDate: Date
+    @State private var selectedPeriod: RunPeriod
+    /// 직접 고른 날짜. `nil`이면 오늘이라서, 화면을 켜 둔 채 자정이 지나도 방금 끝낸 러닝이 보입니다.
+    @State private var pickedDate: Date?
+    @State private var draftDate = Date.now
     @State private var showsDatePicker = false
 
     private enum Layout {
@@ -64,47 +35,30 @@ struct SingleRoomView: View {
         static let chartHeight: CGFloat = 178
     }
 
+    /// `records`와 `initialDate`는 프리뷰에서만 넣습니다. 앱에서는 저장된 내 기록과 오늘을 씁니다.
     init(
         room: JourneyRoom,
-        recordState: SingleRoomRecordState = .unlinked,
-        hourlyDistances: [SingleRoomHourlyDistance]? = nil,
-        hourlyDate: Date? = nil,
-        initialPeriod: SingleRoomPeriod = .daily,
-        initialDate: Date = .now
+        records: [RunRecord]? = nil,
+        initialPeriod: RunPeriod = .daily,
+        initialDate: Date? = nil
     ) {
         initialRoom = room
-        self.recordState = recordState
-        self.hourlyDistances = hourlyDistances
-        self.hourlyDate = hourlyDate
+        injectedRecords = records
         _selectedPeriod = State(initialValue: initialPeriod)
-        _selectedDate = State(initialValue: initialDate)
-        _draftDate = State(initialValue: initialDate)
+        _pickedDate = State(initialValue: initialDate)
     }
 
     private var room: JourneyRoom {
         rooms?.rooms.first(where: { $0.id == initialRoom.id }) ?? initialRoom
     }
 
-    /// RoomRankingView와 동일한 임시 주간 기준: 현지 시간, 월요일 시작.
-    private var calendar: Calendar {
-        var value = Calendar(identifier: .gregorian)
-        value.locale = Locale(identifier: "ko_KR")
-        value.timeZone = .current
-        value.firstWeekday = 2
-        value.minimumDaysInFirstWeek = 1
-        return value
-    }
+    private var selectedDate: Date { pickedDate ?? .now }
 
-    private var interval: DateInterval {
-        calendar.dateInterval(of: selectedPeriod.component, for: selectedDate)
-            ?? DateInterval(start: calendar.startOfDay(for: selectedDate), duration: 86_400)
-    }
-
-    private var periodRecords: [RunRecord]? {
-        guard case let .loaded(roomID, records) = recordState, roomID == room.id else { return nil }
-        return records.filter {
-            interval.contains($0.finishedAt) && $0.userID == room.ownerID
-        }
+    private var statistics: RunStatistics {
+        RunStatistics(
+            records: injectedRecords ?? recordStore?.records(inRoom: room.id) ?? [],
+            period: selectedPeriod, date: selectedDate, calendar: calendar
+        )
     }
 
     var body: some View {
@@ -183,7 +137,7 @@ struct SingleRoomView: View {
         .tint(.white)
         .sheet(isPresented: $showsDatePicker) {
             SingleRoomDatePicker(period: selectedPeriod, date: $draftDate, calendar: calendar) {
-                selectedDate = draftDate
+                pickedDate = draftDate
                 showsDatePicker = false
             } onCancel: {
                 showsDatePicker = false
@@ -197,7 +151,7 @@ struct SingleRoomView: View {
 
     private var periodPicker: some View {
         HStack(spacing: Layout.periodSpacing) {
-            ForEach(SingleRoomPeriod.allCases) { period in
+            ForEach(RunPeriod.allCases) { period in
                 Button {
                     selectedPeriod = period
                 } label: {
@@ -215,7 +169,8 @@ struct SingleRoomView: View {
     }
 
     private var statisticsCard: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let statistics = statistics
+        return VStack(alignment: .leading, spacing: 0) {
             Button {
                 draftDate = selectedDate
                 showsDatePicker = true
@@ -230,25 +185,10 @@ struct SingleRoomView: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("singleRoom.datePicker")
 
-            Group {
-                switch recordState {
-                case .unlinked:
-                    statusMessage("러닝 기록을 연결할 수 없어요", "방별 러닝 기록 연동 후 통계를 확인할 수 있어요")
-                case .loading:
-                    ProgressView("러닝 기록을 불러오는 중이에요")
-                        .tint(.white).foregroundStyle(.white)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                case .failed:
-                    statusMessage("러닝 기록을 불러오지 못했어요", "잠시 후 다시 시도해 주세요")
-                case .loaded:
-                    if periodRecords == nil {
-                        statusMessage("러닝 기록을 연결할 수 없어요", "현재 방의 기록을 다시 확인해 주세요")
-                    } else if let periodRecords, periodRecords.isEmpty {
-                        statusMessage("러닝 기록이 없어요", "러닝을 완료하면 이곳에서 기록을 확인할 수 있어요\n가벼운 러닝으로 첫 기록을 남겨보세요")
-                    } else if let periodRecords {
-                        statisticsContent(records: periodRecords)
-                    }
-                }
+            if statistics.records.isEmpty {
+                statusMessage("러닝 기록이 없어요", "러닝을 완료하면 이곳에서 기록을 확인할 수 있어요\n가벼운 러닝으로 첫 기록을 남겨보세요")
+            } else {
+                statisticsContent(statistics)
             }
         }
         .padding(.horizontal, 17)
@@ -272,13 +212,13 @@ struct SingleRoomView: View {
         .frame(maxWidth: .infinity, minHeight: 500)
     }
 
-    private func statisticsContent(records: [RunRecord]) -> some View {
-        let summary = SingleRoomStatistics(records: records)
-        return VStack(alignment: .leading, spacing: 0) {
-            Text(summary.distanceKilometers)
+    private func statisticsContent(_ statistics: RunStatistics) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(statistics.distanceMeters.journeyKilometers)
                 .font(.custom("Pretendard-Bold", size: 76))
                 .foregroundStyle(.white)
                 .monospacedDigit()
+                .lineLimit(1).minimumScaleFactor(0.5)
                 .padding(.top, 26)
             Text("킬로미터")
                 .font(JourneyFont.label)
@@ -286,9 +226,9 @@ struct SingleRoomView: View {
                 .padding(.top, -6)
 
             HStack(alignment: .top, spacing: 0) {
-                statistic(summary.paceText, "평균 페이스")
-                statistic(summary.durationText, "러닝 시간")
-                statistic("—", "평균 심박수")
+                statistic(paceText(statistics.paceSecondsPerKilometer), "평균 페이스")
+                statistic(durationText(statistics.durationSeconds), "러닝 시간")
+                statistic(statistics.averageHeartRate.map { "\(Int($0.rounded())) bpm" } ?? "—", "평균 심박수")
             }
             .padding(.top, 27)
 
@@ -299,16 +239,9 @@ struct SingleRoomView: View {
                 .font(.custom("Pretendard-Bold", size: 14))
                 .foregroundStyle(.white)
 
-            if let buckets = chartBuckets(records: records) {
-                SingleRoomDistanceChart(buckets: buckets)
-                    .frame(height: Layout.chartHeight)
-                    .padding(.top, 13)
-            } else {
-                Text("시간 구간별 거리 데이터가 연결되지 않았어요")
-                    .font(JourneyFont.caption)
-                    .foregroundStyle(.white.opacity(0.7))
-                    .frame(maxWidth: .infinity, minHeight: Layout.chartHeight)
-            }
+            RunDistanceChart(statistics: statistics)
+                .frame(height: Layout.chartHeight)
+                .padding(.top, 27)
         }
     }
 
@@ -324,96 +257,44 @@ struct SingleRoomView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    private func paceText(_ secondsPerKilometer: Double?) -> String {
+        guard let secondsPerKilometer else { return "—" }
+        let seconds = Int(secondsPerKilometer.rounded())
+        return "\(seconds / 60)'\(String(format: "%02d", seconds % 60))\""
+    }
+
+    private func durationText(_ seconds: Int) -> String {
+        if seconds >= 3_600 { return String(format: "%d:%02d:%02d", seconds / 3_600, seconds / 60 % 60, seconds % 60) }
+        return String(format: "%02d:%02d", seconds / 60, seconds % 60)
+    }
+
     private var periodTitle: String {
         let components = calendar.dateComponents([.year, .month, .day], from: selectedDate)
         let year = components.year ?? 0
         let month = components.month ?? 0
         switch selectedPeriod {
         case .daily: return "\(year)년 \(month)월 \(components.day ?? 0)일"
-        case .weekly: return "\(year)년 \(month)월 \(weekNumber(for: selectedDate))주차"
+        case .weekly:
+            let week = calendar.weekOfMonth(for: selectedDate)
+            return "\(week.year)년 \(week.month)월 \(week.week)주차"
         case .monthly: return "\(year)년 \(month)월"
         case .yearly: return "\(year)년"
         }
     }
-
-    private func weekNumber(for date: Date) -> Int {
-        let firstOfMonth = calendar.date(from: calendar.dateComponents([.year, .month], from: date)) ?? date
-        let daysToMonday = (2 - calendar.component(.weekday, from: firstOfMonth) + 7) % 7
-        let firstMonday = calendar.date(byAdding: .day, value: daysToMonday, to: firstOfMonth) ?? firstOfMonth
-        let weekStart = calendar.dateInterval(of: .weekOfYear, for: date)?.start ?? date
-        return max(1, (calendar.dateComponents([.day], from: firstMonday, to: weekStart).day ?? 0) / 7 + 1)
-    }
-
-    private func chartBuckets(records: [RunRecord]) -> [SingleRoomChartBucket]? {
-        if selectedPeriod == .daily {
-            guard let hourlyDistances, let hourlyDate,
-                  calendar.isDate(hourlyDate, inSameDayAs: selectedDate) else { return nil }
-            return hourlyDistances.map {
-                SingleRoomChartBucket(label: $0.hourLabel, distanceKilometers: max($0.distanceMeters, 0) / 1_000)
-            }
-        }
-        let starts: [Date]
-        let labels: [String]
-        switch selectedPeriod {
-        case .daily: return nil
-        case .weekly:
-            starts = (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: interval.start) }
-            labels = ["월", "화", "수", "목", "금", "토", "일"]
-        case .monthly:
-            let firstWeek = calendar.dateInterval(of: .weekOfYear, for: interval.start)?.start ?? interval.start
-            starts = (0..<6).compactMap { calendar.date(byAdding: .weekOfYear, value: $0, to: firstWeek) }
-                .filter { $0 < interval.end }
-            labels = starts.indices.map { "\($0 + 1)주" }
-        case .yearly:
-            starts = (0..<12).compactMap { calendar.date(byAdding: .month, value: $0, to: interval.start) }
-            labels = (1...12).map(String.init)
-        }
-        return zip(starts, labels).map { start, label in
-            let end = calendar.date(byAdding: selectedPeriod == .weekly ? .day :
-                (selectedPeriod == .monthly ? .weekOfYear : .month), value: 1, to: start) ?? interval.end
-            let distance = records.filter { $0.finishedAt >= start && $0.finishedAt < end }
-                .reduce(0.0) { $0 + ($1.distanceMeters.isFinite ? max($1.distanceMeters, 0) : 0) }
-            return SingleRoomChartBucket(label: label, distanceKilometers: distance / 1_000)
-        }
-    }
 }
 
-private struct SingleRoomStatistics {
-    let records: [RunRecord]
+private struct RunDistanceChart: View {
+    let statistics: RunStatistics
 
-    private var validDistance: Double {
-        records.reduce(0) { $0 + ($1.distanceMeters.isFinite ? max($1.distanceMeters, 0) : 0) }
-    }
-    var distanceKilometers: String {
-        (validDistance / 1_000).formatted(.number.precision(.fractionLength(0...2)))
-    }
-    var durationText: String {
-        let seconds = records.reduce(0) { $0 + max($1.durationSeconds, 0) }
-        if seconds >= 3_600 { return String(format: "%d:%02d:%02d", seconds / 3_600, seconds / 60 % 60, seconds % 60) }
-        return String(format: "%02d:%02d", seconds / 60, seconds % 60)
-    }
-    var paceText: String {
-        let valid = records.filter { $0.distanceMeters.isFinite && $0.distanceMeters > 0 && $0.durationSeconds > 0 }
-        let distance = valid.reduce(0.0) { $0 + $1.distanceMeters }
-        guard distance > 0 else { return "—" }
-        let seconds = Int((Double(valid.reduce(0) { $0 + $1.durationSeconds }) / (distance / 1_000)).rounded())
-        return "\(seconds / 60)'\(String(format: "%02d", seconds % 60))\""
-    }
-}
-
-private struct SingleRoomChartBucket: Identifiable {
-    let label: String
-    let distanceKilometers: Double
-    var id: String { label }
-}
-
-private struct SingleRoomDistanceChart: View {
-    let buckets: [SingleRoomChartBucket]
+    /// 일간은 막대가 24개라 여섯 시간마다만 이름을 붙입니다.
+    private var labelStep: Int { statistics.period == .daily ? 6 : 1 }
 
     var body: some View {
-        let upperBound = max(2, ceil((buckets.map(\.distanceKilometers).max() ?? 0) / 2) * 2)
-        Chart(buckets) { bucket in
-            BarMark(x: .value("기간", bucket.label), y: .value("거리", bucket.distanceKilometers), width: .ratio(0.38))
+        let longest = (statistics.buckets.map(\.distanceMeters).max() ?? 0) / 1_000
+        let upperBound = max(2, ceil(longest / 2) * 2)
+        Chart(statistics.buckets) { bucket in
+            BarMark(x: .value("기간", bucket.label), y: .value("거리", bucket.distanceMeters / 1_000),
+                    width: .ratio(statistics.period == .daily ? 0.7 : 0.38))
                 .foregroundStyle(Color(red: 217 / 255, green: 246 / 255, blue: 122 / 255))
                 .cornerRadius(3)
         }
@@ -426,20 +307,22 @@ private struct SingleRoomDistanceChart: View {
             }
         }
         .chartXAxis {
-            AxisMarks { _ in
-                AxisValueLabel().foregroundStyle(.white.opacity(0.8))
+            AxisMarks { value in
+                if value.index.isMultiple(of: labelStep) {
+                    AxisValueLabel().foregroundStyle(.white.opacity(0.8))
+                }
             }
         }
         .chartPlotStyle { plot in plot.background(.clear) }
         .overlay(alignment: .topLeading) {
             Text("km").font(.custom("Pretendard-Regular", size: 10))
-                .foregroundStyle(.white.opacity(0.7)).offset(y: -8)
+                .foregroundStyle(.white.opacity(0.7)).offset(y: -21)
         }
     }
 }
 
 private struct SingleRoomDatePicker: View {
-    let period: SingleRoomPeriod
+    let period: RunPeriod
     @Binding var date: Date
     let calendar: Calendar
     let onDone: () -> Void
@@ -507,11 +390,7 @@ private struct SingleRoomDatePicker: View {
             year = calendar.component(.year, from: date)
             month = calendar.component(.month, from: date)
             day = calendar.component(.day, from: date)
-            let first = calendar.date(from: DateComponents(year: year, month: month, day: 1)) ?? date
-            let firstMondayOffset = (2 - calendar.component(.weekday, from: first) + 7) % 7
-            let firstMonday = calendar.date(byAdding: .day, value: firstMondayOffset, to: first) ?? first
-            let weekStart = calendar.dateInterval(of: .weekOfYear, for: date)?.start ?? date
-            week = max(1, (calendar.dateComponents([.day], from: firstMonday, to: weekStart).day ?? 0) / 7 + 1)
+            if period == .weekly { (year, month, week) = calendar.weekOfMonth(for: date) }
         }
     }
 
@@ -538,45 +417,35 @@ private enum SingleRoomPreview {
 
     static var records: [RunRecord] {
         stride(from: -400, through: 0, by: 33).map { offset in
-            let finish = Calendar.current.date(byAdding: .day, value: offset, to: date)!
-            return RunRecord(id: nil, userID: RoomStore.selfID, distanceMeters: Double((abs(offset) % 7) + 2) * 1_000,
-                             durationSeconds: 1_900, startedAt: finish.addingTimeInterval(-1_900), finishedAt: finish)
-        } + [RunRecord(id: nil, userID: RoomStore.selfID, distanceMeters: 6_000,
-                       durationSeconds: 2_100, startedAt: date.addingTimeInterval(-2_100), finishedAt: date)]
+            record(daysAgo: -offset, meters: Double((abs(offset) % 7) + 2) * 1_000, seconds: 1_900, heartRate: nil)
+        } + [record(daysAgo: 0, meters: 6_000, seconds: 2_100, heartRate: 145)]
     }
 
-    static let hours = ["0", "10", "20", "30", "40"].enumerated().map {
-        SingleRoomHourlyDistance(hourLabel: $0.element, distanceMeters: Double($0.offset + 1) * 600)
+    private static func record(daysAgo: Int, meters: Double, seconds: Int, heartRate: Double?) -> RunRecord {
+        let finish = Calendar.running.date(byAdding: .day, value: -daysAgo, to: date)!
+        return RunRecord(id: nil, userID: RoomStore.selfID, distanceMeters: meters, durationSeconds: seconds,
+                         startedAt: finish.addingTimeInterval(-Double(seconds)), finishedAt: finish, averageHeartRate: heartRate)
     }
 }
 
 #Preview("일간 러닝 기록") {
-    NavigationStack { SingleRoomView(room: SingleRoomPreview.room(), recordState: .loaded(roomID: "single-preview", records: SingleRoomPreview.records),
-                                      hourlyDistances: SingleRoomPreview.hours, hourlyDate: SingleRoomPreview.date,
-                                      initialDate: SingleRoomPreview.date) }
+    NavigationStack { SingleRoomView(room: SingleRoomPreview.room(), records: SingleRoomPreview.records, initialDate: SingleRoomPreview.date) }
 }
 #Preview("주간 러닝 기록") {
-    NavigationStack { SingleRoomView(room: SingleRoomPreview.room(), recordState: .loaded(roomID: "single-preview", records: SingleRoomPreview.records),
+    NavigationStack { SingleRoomView(room: SingleRoomPreview.room(), records: SingleRoomPreview.records,
                                       initialPeriod: .weekly, initialDate: SingleRoomPreview.date) }
 }
 #Preview("월간 러닝 기록") {
-    NavigationStack { SingleRoomView(room: SingleRoomPreview.room(), recordState: .loaded(roomID: "single-preview", records: SingleRoomPreview.records),
+    NavigationStack { SingleRoomView(room: SingleRoomPreview.room(), records: SingleRoomPreview.records,
                                       initialPeriod: .monthly, initialDate: SingleRoomPreview.date) }
 }
 #Preview("연간 러닝 기록") {
-    NavigationStack { SingleRoomView(room: SingleRoomPreview.room(), recordState: .loaded(roomID: "single-preview", records: SingleRoomPreview.records),
+    NavigationStack { SingleRoomView(room: SingleRoomPreview.room(), records: SingleRoomPreview.records,
                                       initialPeriod: .yearly, initialDate: SingleRoomPreview.date) }
 }
 #Preview("러닝 기록 없음") {
-    NavigationStack { SingleRoomView(room: SingleRoomPreview.room(), recordState: .loaded(roomID: "single-preview", records: []), initialDate: SingleRoomPreview.date) }
-}
-#Preview("일부 통계 누락") {
-    NavigationStack { SingleRoomView(room: SingleRoomPreview.room(), recordState: .loaded(roomID: "single-preview", records: SingleRoomPreview.records),
-                                      initialDate: SingleRoomPreview.date) }
-}
-#Preview("실제 데이터 미연동") {
-    NavigationStack { SingleRoomView(room: SingleRoomPreview.room()) }
+    NavigationStack { SingleRoomView(room: SingleRoomPreview.room(), records: []) }
 }
 #Preview("수원 배경") {
-    NavigationStack { SingleRoomView(room: SingleRoomPreview.room(distanceMeters: 12_000), recordState: .loaded(roomID: "single-preview", records: [])) }
+    NavigationStack { SingleRoomView(room: SingleRoomPreview.room(distanceMeters: 12_000), records: []) }
 }
