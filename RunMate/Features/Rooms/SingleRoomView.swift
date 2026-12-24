@@ -88,15 +88,7 @@ struct SingleRoomView: View {
         .toolbarColorScheme(.dark, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
-                Button { dismiss() } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 20, weight: .semibold))
-                        .frame(width: 32, height: 32)
-                }
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.circle)
-                .tint(.white.opacity(0.62))
-                .accessibilityLabel("뒤로")
+                ToolbarBackButton { dismiss() }
             }
             ToolbarItem(placement: .principal) {
                 Text(room.name)
@@ -106,13 +98,8 @@ struct SingleRoomView: View {
             }
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink { RoomRouteView(room: room) } label: {
-                    Image(systemName: "point.bottomleft.forward.to.point.topright.scurvepath")
-                        .font(.system(size: 22))
-                        .frame(width: 32, height: 32)
+                    GlassCircleIcon(systemName: "point.bottomleft.forward.to.point.topright.scurvepath")
                 }
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.circle)
-                .tint(.white.opacity(0.62))
                 .accessibilityLabel("여정 루트")
                 .accessibilityIdentifier("singleRoom.route")
             }
@@ -124,13 +111,8 @@ struct SingleRoomView: View {
                     RoomSettingsView(room: room, inviteCode: nil,
                                      showsInviteCode: false, showsLeaveButton: false)
                 } label: {
-                    Image(systemName: "gearshape")
-                        .font(.system(size: 22))
-                        .frame(width: 32, height: 32)
+                    GlassCircleIcon(systemName: "gearshape")
                 }
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.circle)
-                .tint(.white.opacity(0.62))
                 .accessibilityLabel("방 설정")
                 .accessibilityIdentifier("singleRoom.settings")
             }

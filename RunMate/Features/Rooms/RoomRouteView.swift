@@ -42,17 +42,8 @@ struct RoomRouteView: View {
         .toolbarColorScheme(.dark, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
-                Button { dismiss() } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 20, weight: .medium))
-                        .foregroundStyle(.black)
-                        .frame(width: 44, height: 44)
-                        .background(Color(white: 0.66), in: Circle())
-                        .overlay { Circle().strokeBorder(.white.opacity(0.32), lineWidth: 1) }
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("뒤로")
-                .accessibilityIdentifier("roomRoute.back")
+                ToolbarBackButton { dismiss() }
+                    .accessibilityIdentifier("roomRoute.back")
             }
             ToolbarItem(placement: .principal) {
                 Text("현재 누적 거리")

@@ -47,23 +47,13 @@ struct RunningDashboard: View {
         .frame(minHeight: 48)
     }
 
-    @ViewBuilder
     private var settingsButton: some View {
-        let button = Button(action: onSettings) {
-            Image(systemName: "gearshape")
-                .font(.system(size: 24, weight: .medium))
+        Button(action: onSettings) {
+            GlassCircleIcon(systemName: "gearshape", placement: .content)
                 .foregroundStyle(.black)
         }
-        .buttonBorderShape(.circle)
-        .controlSize(.large)
+        .buttonStyle(.plain)
         .accessibilityLabel("설정")
         .accessibilityIdentifier("running.settings")
-
-        if #available(iOS 26.0, *) {
-            button.buttonStyle(.glass)
-        } else {
-            button.buttonStyle(.bordered)
-                .tint(.white.opacity(0.62))
-        }
     }
 }

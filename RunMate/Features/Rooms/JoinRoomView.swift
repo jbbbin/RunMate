@@ -39,15 +39,7 @@ struct JoinRoomView: View {
         .navigationBarBackButtonHidden(true)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
-                Button { dismiss() } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 20, weight: .semibold))
-                        .frame(width: 32, height: 32)
-                }
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.circle)
-                .tint(.white.opacity(0.62))
-                .accessibilityLabel("뒤로")
+                ToolbarBackButton { dismiss() }.tint(.white)
             }
             ToolbarItem(placement: .principal) {
                 Text("방 입장")
