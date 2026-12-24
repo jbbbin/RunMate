@@ -11,7 +11,7 @@
 
 ## 여정 거리
 
-[`JourneyLocation.swift`](../RunMateShared/JourneyLocation.swift) 한 곳에서 관리합니다. 방의 거리는 멤버 거리의 합입니다.
+[`JourneyLocation.swift`](../RunMateShared/JourneyLocation.swift) 한 곳에서 관리합니다. 방의 거리는 멤버 거리의 합입니다. 앱을 업데이트하면서 600km 뒤에 목적지를 추가할 예정입니다. 완주한 뒤에 달린 거리도 계속 쌓이므로, 이 표에 도시만 더하면 이어서 여행합니다.
 
 | 도시 | 누적 km | 도시 | 누적 km |
 |---|---|---|---|
@@ -42,8 +42,10 @@ users/{uid}
 users/{uid}/runRecords/{runID}    runID는 러닝마다 만드는 UUID. 같은 기록을 두 번 올려도 하나만 남음
   userID, distanceMeters, durationSeconds, startedAt, finishedAt
   roomIDs: [string]               이 거리를 더한 방들
-  averageHeartRate: number?       워치로 쟀을 때만
+  minuteMeters: [number]          1분마다 달린 거리. 일간 그래프에 사용
 ```
+
+**서버에 올리지 않는 것:** 위치(경로·좌표는 저장하지도 않음), 평균 심박수. 심박수는 건강 정보라 따로 동의를 받아야 할 수 있어 기기에만 둡니다. 앱을 다시 설치하면 거리는 돌아오지만 심박수는 돌아오지 않습니다.
 
 개인 방 "나의 여정"은 서버에 만들지 않습니다. 기록의 `roomIDs`에 `personal`이 들어 있어 기록만으로 되살릴 수 있습니다.
 

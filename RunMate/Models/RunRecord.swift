@@ -13,8 +13,10 @@ struct RunRecord: Codable, Identifiable {
     var finishedAt: Date
     /// 이 거리를 더한 방들. 끝낸 순간에 참여하고 있던 모든 방입니다.
     var roomIDs: [String] = []
-    /// 분당 평균 심박수. 워치로 쟀을 때만 있습니다.
+    /// 분당 평균 심박수. 워치로 쟀을 때만 있습니다. 건강 정보라서 서버에는 올리지 않고 이 기기에만 둡니다.
     var averageHeartRate: Double?
+    /// 1분마다 달린 거리(m).
+    var minuteMeters: [Double]?
 
     var averagePaceSecondsPerKilometer: Double? {
         guard distanceMeters > 0, durationSeconds > 0 else { return nil }

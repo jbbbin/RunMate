@@ -72,7 +72,7 @@ final class AppSession {
                 self.userID = userID
                 try await uploadNickname()
                 for entry in records.entries where !entry.isUploaded {
-                    try await firestore.saveRunRecord(entry.record(userID: userID))
+                    try await firestore.saveRunRecord(entry.uploadRecord(userID: userID))
                     records.markUploaded(entry.id)
                 }
                 if !hasFetchedRecords {

@@ -18,6 +18,7 @@ final class RunRecordStore {
         var finishedAt: Date
         var roomIDs: [String]
         var averageHeartRate: Double?
+        var minuteMeters: [Double]?
         var isUploaded = false
     }
 
@@ -57,7 +58,8 @@ final class RunRecordStore {
             startedAt: result.startedAt,
             finishedAt: max(result.finishedAt, result.startedAt),
             roomIDs: roomIDs,
-            averageHeartRate: result.averageHeartRate
+            averageHeartRate: result.averageHeartRate,
+            minuteMeters: result.minuteMeters
         ))
         sortAndSave()
         return true
@@ -77,7 +79,7 @@ final class RunRecordStore {
             return Entry(
                 id: id, distanceMeters: record.distanceMeters, durationSeconds: record.durationSeconds,
                 startedAt: record.startedAt, finishedAt: record.finishedAt, roomIDs: record.roomIDs,
-                averageHeartRate: record.averageHeartRate, isUploaded: true
+                averageHeartRate: record.averageHeartRate, minuteMeters: record.minuteMeters, isUploaded: true
             )
         }
         guard !new.isEmpty else { return }
@@ -102,10 +104,18 @@ final class RunRecordStore {
 }
 
 extension RunRecordStore.Entry {
+    /// 서버에 올릴 기록. 심박수는 건강 정보라서 뺍니다.
+    func uploadRecord(userID: String) -> RunRecord {
+        var record = record(userID: userID)
+        record.averageHeartRate = nil
+        return record
+    }
+
     func record(userID: String) -> RunRecord {
         RunRecord(
             id: id, userID: userID, distanceMeters: distanceMeters, durationSeconds: durationSeconds,
-            startedAt: startedAt, finishedAt: finishedAt, roomIDs: roomIDs, averageHeartRate: averageHeartRate
+            startedAt: startedAt, finishedAt: finishedAt, roomIDs: roomIDs, averageHeartRate: averageHeartRate,
+            minuteMeters: minuteMeters
         )
     }
 }

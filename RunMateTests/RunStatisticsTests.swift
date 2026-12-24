@@ -13,11 +13,11 @@ struct RunStatisticsTests {
         calendar.date(from: DateComponents(year: 2026, month: month, day: day, hour: hour, minute: minute))!
     }
 
-    private func run(_ meters: Double, from start: Date, to end: Date, heartRate: Double? = nil) -> RunRecord {
+    private func run(_ meters: Double, from start: Date, to end: Date, heartRate: Double? = nil, minutes: [Double]? = nil) -> RunRecord {
         RunRecord(
             id: UUID().uuidString, userID: "me", distanceMeters: meters,
             durationSeconds: Int(end.timeIntervalSince(start)), startedAt: start, finishedAt: end,
-            averageHeartRate: heartRate
+            averageHeartRate: heartRate, minuteMeters: minutes
         )
     }
 
@@ -31,9 +31,6 @@ struct RunStatisticsTests {
 
         let finishDay = statistics(records, .daily, date(12, 24, 12))
         #expect(finishDay.distanceMeters == 6_000)
-        #expect(finishDay.buckets.count == 24)
-        #expect(abs(finishDay.buckets[23].distanceMeters - 3_000) < 0.01)
-        #expect(abs(finishDay.buckets[0].distanceMeters - 3_000) < 0.01)
     }
 
     @Test func 자정에_딱_끝난_러닝은_새_날에만_들어간다() {
@@ -54,6 +51,40 @@ struct RunStatisticsTests {
         #expect(abs(bars - result.distanceMeters) < 0.01)
         let expected: [RunPeriod: Double] = [.daily: 5_200, .weekly: 8_200, .monthly: 17_200, .yearly: 19_700]
         #expect(result.distanceMeters == expected[period])
+    }
+
+    @Test func 일간_그래프는_달린_시간을_이어_붙여_나눈다() {
+        // 49분 36초: 디자인과 같이 10분씩 다섯 칸, 맨 끝에는 총 시간.
+        let first = run(3_000, from: date(12, 24, 7), to: date(12, 24, 7, 20))
+        let secondStart = date(12, 24, 20)
+        let second = run(2_960, from: secondStart, to: secondStart.addingTimeInterval(29 * 60 + 36))
+        let result = statistics([second, first], .daily, date(12, 24, 12))
+        #expect(result.axisLabels == ["0", "10", "20", "30", "40", "49:36"])
+        #expect(result.buckets.map { Int($0.distanceMeters.rounded()) } == [1_500, 1_500, 1_000, 1_000, 960])
+    }
+
+    @Test func 일분_기록이_있으면_빨랐던_때가_그래프에_보인다() {
+        let start = date(12, 24, 7)
+        let record = run(600, from: start, to: start.addingTimeInterval(150), minutes: [100, 400, 100])
+        let result = statistics([record], .daily, start)
+        #expect(result.axisLabels == ["0", "1", "2", "2:30"])
+        #expect(result.buckets.map(\.distanceMeters) == [100, 400, 100])
+    }
+
+    @Test func 한_시간이_넘으면_간격을_넓힌다() {
+        let start = date(12, 24, 7)
+        let result = statistics([run(12_000, from: start, to: start.addingTimeInterval(7_500))], .daily, start)
+        #expect(result.axisLabels == ["0", "30", "60", "90", "120", "2:05:00"])
+    }
+
+    @Test func 러닝_중_거리를_일분씩_나눠_모은다() {
+        var splits = RunSplits()
+        splits.add(elapsed: 30, meters: 100)
+        splits.add(elapsed: 90, meters: 300)
+        // 소식이 한참 끊겨도 그 사이를 고르게 나눕니다.
+        splits.add(elapsed: 210, meters: 700)
+        #expect(splits.minuteMeters.map { Int($0.rounded()) } == [200, 200, 200, 100])
+        #expect(RunSplits().minuteMeters.isEmpty)
     }
 
     @Test func 평균_심박수는_달린_시간만큼_반영하고_없으면_비운다() {

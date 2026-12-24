@@ -29,6 +29,14 @@ struct RunRecordingTests {
         #expect(reopened.records(inRoom: "c").isEmpty)
     }
 
+    @Test func 심박수는_서버에_올리지_않는다() {
+        let store = RunRecordStore(url: recordsURL)
+        store.add(result(meters: 5_000), id: UUID(), roomIDs: [])
+        let upload = store.entries[0].uploadRecord(userID: "uid")
+        #expect(upload.averageHeartRate == nil)
+        #expect(upload.distanceMeters == 5_000)
+    }
+
     @Test func 같은_러닝은_한_번만_저장한다() {
         let store = RunRecordStore(url: recordsURL)
         let id = UUID()
