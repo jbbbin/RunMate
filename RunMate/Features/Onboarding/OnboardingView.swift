@@ -143,7 +143,7 @@ struct OnboardingView: View {
     }
 }
 
-private enum OnboardingPalette {
+enum OnboardingPalette {
     static let background = Color("LaunchBackground")
     static let lime = Color(red: 217.0 / 255, green: 246.0 / 255, blue: 122.0 / 255)
 }

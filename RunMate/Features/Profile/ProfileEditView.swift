@@ -1,6 +1,3 @@
-import AVFoundation
-import ImageIO
-import PhotosUI
 import SwiftUI
 import UIKit
 
@@ -11,10 +8,7 @@ struct ProfileEditView: View {
     @State private var originalNickname = ""
     @State private var nickname = ""
     @State private var photoChange = ProfilePhotoChange.unchanged
-    @State private var selectedPhoto: PhotosPickerItem?
     @State private var showsPhotoActions = false
-    @State private var showsPhotoLibrary = false
-    @State private var showsCamera = false
     @State private var isLoadingPhoto = false
     @State private var errorMessage: String?
     @State private var saveToastID: UUID?
@@ -29,14 +23,6 @@ struct ProfileEditView: View {
 
     private var originalPhotoExists: Bool {
         session.profile?.photoData != nil
-    }
-
-    private var showsCurrentPhoto: Bool {
-        switch photoChange {
-        case .unchanged: originalPhotoExists
-        case .replace: true
-        case .remove: false
-        }
     }
 
     var body: some View {
@@ -76,27 +62,13 @@ struct ProfileEditView: View {
         }
         .profileScreen("프로필 설정")
         .onAppear(perform: loadProfile)
-        .confirmationDialog("사진 변경", isPresented: $showsPhotoActions, titleVisibility: .hidden) {
-            Button("앨범에서 선택") { showsPhotoLibrary = true }
-            Button("사진 촬영") { Task { await openCamera() } }
-            if showsCurrentPhoto {
-                Button("현재 사진 삭제", role: .destructive) {
-                    photoChange = originalPhotoExists ? .remove : .unchanged
-                }
-            }
-            Button("취소", role: .cancel) {}
-        }
-        .photosPicker(isPresented: $showsPhotoLibrary, selection: $selectedPhoto, matching: .images)
-        .task(id: selectedPhoto) { await importSelectedPhoto() }
-        .fullScreenCover(isPresented: $showsCamera) {
-            ProfileCamera { image in
-                showsCamera = false
-                if let image, let data = image.jpegData(compressionQuality: 0.9) {
-                    setPhoto(data)
-                }
-            }
-            .ignoresSafeArea()
-        }
+        .profilePhotoPicker(
+            isPresented: $showsPhotoActions,
+            photoChange: $photoChange,
+            isLoading: $isLoadingPhoto,
+            errorMessage: $errorMessage,
+            hasSavedPhoto: originalPhotoExists
+        )
         .alert("프로필 설정", isPresented: Binding(
             get: { errorMessage != nil },
             set: { if !$0 { errorMessage = nil } }
@@ -175,16 +147,14 @@ struct ProfileEditView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text("닉네임").font(JourneyFont.bodyBold)
 
-            TextField("닉네임", text: Binding(
-                get: { nickname },
-                set: { nickname = String($0.prefix(nicknameLimit)) }
-            ))
+            TextField("닉네임", text: $nickname)
             .font(JourneyFont.body)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
             .submitLabel(.done)
             .onSubmit { isEditingNickname = false }
             .focused($isEditingNickname)
+            .limitsNickname($nickname, isEditing: isEditingNickname)
             .padding(.horizontal, 17)
             .padding(.vertical, 9)
             .frame(minHeight: 46)
@@ -228,86 +198,6 @@ struct ProfileEditView: View {
             saveToastID = UUID()
         } catch {
             errorMessage = "프로필을 저장하지 못했어요. 다시 시도해 주세요."
-        }
-    }
-
-    private func importSelectedPhoto() async {
-        guard let item = selectedPhoto else { return }
-        isLoadingPhoto = true
-        defer {
-            isLoadingPhoto = false
-            if selectedPhoto == item { selectedPhoto = nil }
-        }
-        do {
-            let data = try await item.loadTransferable(type: Data.self)
-            guard !Task.isCancelled, selectedPhoto == item else { return }
-            guard let data else {
-                errorMessage = "사진을 불러오지 못했어요."
-                return
-            }
-            setPhoto(data)
-        } catch {
-            if !Task.isCancelled { errorMessage = "사진을 불러오지 못했어요." }
-        }
-    }
-
-    private func setPhoto(_ data: Data) {
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: 720
-        ]
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
-              let jpeg = UIImage(cgImage: thumbnail).jpegData(compressionQuality: 0.85) else {
-            errorMessage = "사진을 불러오지 못했어요."
-            return
-        }
-        photoChange = .replace(jpeg)
-    }
-
-    private func openCamera() async {
-        guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
-            errorMessage = "이 기기에서는 카메라를 사용할 수 없어요."
-            return
-        }
-        let authorized: Bool
-        switch AVCaptureDevice.authorizationStatus(for: .video) {
-        case .authorized: authorized = true
-        case .notDetermined: authorized = await AVCaptureDevice.requestAccess(for: .video)
-        default: authorized = false
-        }
-        if authorized { showsCamera = true }
-        else { errorMessage = "iPhone 설정에서 RunMate의 카메라 접근을 허용해 주세요." }
-    }
-}
-
-private struct ProfileCamera: UIViewControllerRepresentable {
-    let onFinish: (UIImage?) -> Void
-
-    func makeUIViewController(context: Context) -> UIImagePickerController {
-        let picker = UIImagePickerController()
-        picker.sourceType = .camera
-        picker.delegate = context.coordinator
-        return picker
-    }
-
-    func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
-
-    func makeCoordinator() -> Coordinator { Coordinator(onFinish: onFinish) }
-
-    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
-        let onFinish: (UIImage?) -> Void
-
-        init(onFinish: @escaping (UIImage?) -> Void) { self.onFinish = onFinish }
-
-        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { onFinish(nil) }
-
-        func imagePickerController(
-            _ picker: UIImagePickerController,
-            didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
-        ) {
-            onFinish(info[.originalImage] as? UIImage)
         }
     }
 }
