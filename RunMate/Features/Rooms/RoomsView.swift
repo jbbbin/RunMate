@@ -9,6 +9,13 @@ struct RoomsView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
+                // 시스템 큰 제목은 어두운 배경에서도 검은색으로 나와 직접 그립니다.
+                Text("방 목록")
+                    .font(.custom("Pretendard-Bold", size: 28, relativeTo: .largeTitle))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 26).padding(.top, 48)
+                    .accessibilityAddTraits(.isHeader)
                 LazyVStack(spacing: 22) {
                     ForEach(rooms.rooms) { room in
                         if room.kind == .group {
@@ -51,9 +58,7 @@ struct RoomsView: View {
             }
             .scrollIndicators(.hidden)
             .background { JourneyBackground(imageName: "SEOUL", dimmed: true) }
-            .navigationTitle("방 목록").navigationBarTitleDisplayMode(.large)
-            .toolbarBackground(.hidden, for: .navigationBar)
-            .toolbarColorScheme(.dark, for: .navigationBar)
+            .toolbar(.hidden, for: .navigationBar)
             .sensoryFeedback(.selection, trigger: rooms.pinnedRoomID)
             .navigationDestination(isPresented: $showsCreateRoom) {
                 CreateRoomView()
