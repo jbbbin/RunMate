@@ -1,7 +1,6 @@
 import SwiftUI
 
 struct RoomRouteView: View {
-    @Environment(\.dismiss) private var dismiss
     @Environment(RoomStore.self) private var rooms: RoomStore?
 
     let room: JourneyRoom
@@ -36,15 +35,10 @@ struct RoomRouteView: View {
             .scrollIndicators(.hidden)
         }
         .background(Color(white: 18 / 255).ignoresSafeArea())
-        .navigationBarBackButtonHidden(true)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                ToolbarBackButton { dismiss() }
-                    .accessibilityIdentifier("roomRoute.back")
-            }
             ToolbarItem(placement: .principal) {
                 Text("현재 누적 거리")
                     .font(.system(size: 17, weight: .semibold))

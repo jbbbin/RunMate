@@ -4,7 +4,6 @@ import UIKit
 /// 방 종류별 정책은 진입 화면이 정합니다. 개인 방의 코드·나가기 정책은 아직 정해지지 않았습니다.
 struct RoomSettingsView: View {
     @Environment(\.mainTabBarHeight) private var tabBarHeight
-    @Environment(\.dismiss) private var dismiss
     @Environment(RoomStore.self) private var rooms: RoomStore?
     @FocusState private var isNameFocused: Bool
 
@@ -106,15 +105,10 @@ struct RoomSettingsView: View {
         .ignoresSafeArea(.keyboard, edges: .bottom)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(red: 224 / 255, green: 225 / 255, blue: 232 / 255).ignoresSafeArea())
-        .navigationBarBackButtonHidden(true)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbarColorScheme(.light, for: .navigationBar)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                ToolbarBackButton { dismiss() }
-                    .accessibilityIdentifier("roomSettings.back")
-            }
             ToolbarItem(placement: .principal) {
                 Text("설정")
                     .font(.custom("Pretendard-SemiBold", size: 24))

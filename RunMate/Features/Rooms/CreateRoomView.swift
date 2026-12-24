@@ -42,10 +42,10 @@ struct CreateRoomView: View {
         }
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
-        .navigationBarBackButtonHidden(true)
-        .toolbar { roomFlowBackButton }
+        .toolbar { roomFlowTitle }
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
+        .tint(.white)
         .onChange(of: name) { _, newValue in
             if newValue.count > nameLimit {
                 name = String(newValue.prefix(nameLimit))
@@ -119,10 +119,7 @@ struct CreateRoomView: View {
     }
 
     @ToolbarContentBuilder
-    private var roomFlowBackButton: some ToolbarContent {
-        ToolbarItem(placement: .topBarLeading) {
-            ToolbarBackButton { dismiss() }.tint(.white)
-        }
+    private var roomFlowTitle: some ToolbarContent {
         ToolbarItem(placement: .principal) {
             Text(step == .naming ? "방 생성" : "방 생성 완료")
                 .font(.custom("Pretendard-Bold", size: 24))

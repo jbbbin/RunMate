@@ -1,7 +1,6 @@
 import SwiftUI
 
 struct GroupRoomView: View {
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(RoomStore.self) private var rooms: RoomStore?
 
@@ -63,14 +62,10 @@ struct GroupRoomView: View {
         .scrollsClearOfMainTabBar()
         .scrollIndicators(.hidden)
         .background { Color.groupRoomBackground.ignoresSafeArea() }
-        .navigationBarBackButtonHidden(true)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                ToolbarBackButton { dismiss() }
-            }
             ToolbarItem(placement: .principal) {
                 Text(room.name)
                     .font(.custom("Pretendard-Bold", size: 24, relativeTo: .title2))

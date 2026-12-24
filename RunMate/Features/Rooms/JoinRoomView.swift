@@ -36,11 +36,7 @@ struct JoinRoomView: View {
         }
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
-        .navigationBarBackButtonHidden(true)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                ToolbarBackButton { dismiss() }.tint(.white)
-            }
             ToolbarItem(placement: .principal) {
                 Text("방 입장")
                     .font(.custom("Pretendard-Bold", size: 24))
@@ -50,6 +46,7 @@ struct JoinRoomView: View {
         }
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
+        .tint(.white)
         .onChange(of: code) { _, newValue in
             code = InviteCode.normalize(newValue)
         }

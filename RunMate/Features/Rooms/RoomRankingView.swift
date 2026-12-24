@@ -11,7 +11,6 @@ private struct RankedRoomMember: Identifiable {
 }
 
 struct RoomRankingView: View {
-    @Environment(\.dismiss) private var dismiss
     @Environment(RunRecordStore.self) private var recordStore: RunRecordStore?
     @Environment(RoomStore.self) private var rooms: RoomStore?
 
@@ -134,14 +133,10 @@ struct RoomRankingView: View {
         }
         .task(id: loadKey) { await loadFriendRecords(during: displayedInterval) }
         .background(Color(red: 6 / 255, green: 13 / 255, blue: 46 / 255).ignoresSafeArea())
-        .navigationBarBackButtonHidden(true)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                ToolbarBackButton { dismiss() }.tint(.white)
-            }
             ToolbarItem(placement: .principal) {
                 Text("\(room.name) 랭킹")
                     .font(.custom("Pretendard-Bold", size: 24, relativeTo: .title2))
@@ -149,6 +144,7 @@ struct RoomRankingView: View {
                     .lineLimit(1)
             }
         }
+        .tint(.white)
     }
 
     private func loadFriendRecords(during interval: DateInterval) async {

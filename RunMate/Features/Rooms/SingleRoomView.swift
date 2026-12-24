@@ -14,7 +14,6 @@ private extension RunPeriod {
 }
 
 struct SingleRoomView: View {
-    @Environment(\.dismiss) private var dismiss
     @Environment(RoomStore.self) private var rooms: RoomStore?
     @Environment(RunRecordStore.self) private var recordStore: RunRecordStore?
 
@@ -82,14 +81,10 @@ struct SingleRoomView: View {
             JourneyBackground(imageName: room.location.imageName)
                 .overlay { Color.black.opacity(0.5).ignoresSafeArea() }
         }
-        .navigationBarBackButtonHidden(true)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                ToolbarBackButton { dismiss() }
-            }
             ToolbarItem(placement: .principal) {
                 Text(room.name)
                     .font(.custom("Pretendard-Bold", size: 24, relativeTo: .title2))

@@ -40,13 +40,3 @@ struct GlassCircleIcon: View {
         }
     }
 }
-
-/// 상단 바의 뒤로 버튼. 시스템 뒤로 버튼을 숨긴 화면에서 씁니다.
-struct ToolbarBackButton: View {
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) { GlassCircleIcon(systemName: "chevron.left") }
-            .accessibilityLabel("뒤로")
-    }
-}
