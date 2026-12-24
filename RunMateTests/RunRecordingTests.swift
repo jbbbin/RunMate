@@ -15,7 +15,10 @@ struct RunRecordingTests {
     }
 
     private func makeRooms() -> RoomStore {
-        RoomStore(defaults: UserDefaults(suiteName: "RunMateTests.\(UUID().uuidString)")!)
+        RoomStore(
+            defaults: UserDefaults(suiteName: "RunMateTests.\(UUID().uuidString)")!,
+            service: DemoRoomService(server: DemoRoomServer(), userID: "uid")
+        )
     }
 
     @Test func 저장한_기록은_앱을_다시_켜도_남는다() {
@@ -76,10 +79,10 @@ struct RunRecordingTests {
         #expect(store.entries.first { $0.id == id.uuidString }?.isUploaded == false)
     }
 
-    @Test func 한_번_달리면_참여한_모든_방에_더해진다() throws {
+    @Test func 한_번_달리면_참여한_모든_방에_더해진다() async throws {
         let store = RunRecordStore(url: recordsURL)
         let rooms = makeRooms()
-        let groupID = try rooms.createGroup(name: "시시비비", pinAfterCreating: true)
+        let groupID = try await rooms.createGroup(name: "시시비비").id
         store.add(result(meters: 6_000), id: UUID(), roomIDs: rooms.rooms.map(\.id))
         store.add(result(meters: 5_000), id: UUID(), roomIDs: rooms.rooms.map(\.id))
         rooms.updateSelf(nickname: "젠", entries: store.entries)
@@ -93,18 +96,19 @@ struct RunRecordingTests {
         }
 
         // 나중에 만든 방에는 그전에 달린 거리가 들어가지 않습니다.
-        let laterID = try rooms.createGroup(name: "새 방", pinAfterCreating: false)
+        let laterID = try await rooms.createGroup(name: "새 방").id
+        rooms.pin(groupID)
         rooms.updateSelf(nickname: "젠", entries: store.entries)
         #expect(rooms.rooms.first { $0.id == laterID }?.totalDistanceMeters == 0)
         #expect(rooms.pinnedRoomID == groupID)
     }
 
-    @Test func 달리다_앱이_꺼져도_달리는_중으로_남지_않는다() throws {
+    @Test func 달리다_앱이_꺼져도_달리는_중으로_남지_않는다() async throws {
         let defaults = UserDefaults(suiteName: "RunMateTests.\(UUID().uuidString)")!
         let rooms = RoomStore(defaults: defaults)
         rooms.setSelfRunning(since: .now)
         #expect(rooms.rooms[0].members[0].isRunning)
-        try rooms.renameRoom(rooms.rooms[0].id, to: "여정")
+        try await rooms.renameRoom(rooms.rooms[0].id, to: "여정")
         #expect(!RoomStore(defaults: defaults).rooms[0].members[0].isRunning)
     }
 

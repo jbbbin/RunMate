@@ -126,7 +126,7 @@ enum RoomValidationError: LocalizedError {
         switch self {
         case .invalidRoom: return "개인 여정은 1명, 친구 방은 방장을 포함해 최대 6명으로 구성해 주세요."
         case .invalidName: return "방 이름을 1~12자로 입력해 주세요."
-        case .invalidInviteCode: return "영문과 숫자로 된 초대 코드를 입력해 주세요."
+        case .invalidInviteCode: return "초대 코드 숫자 6자리를 입력해 주세요."
         }
     }
 }

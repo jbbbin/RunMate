@@ -11,6 +11,10 @@ struct RunRecorder: RunRecordSyncing {
         rooms.setSelfRunning(since: .now)
     }
 
+    func runDidUpdate(distanceMeters: Double) {
+        rooms.updateSelfRun(meters: distanceMeters)
+    }
+
     func runDidFinish(_ result: RunResult, id: UUID) {
         records.add(result, id: id, roomIDs: rooms.rooms.map(\.id))
         rooms.setSelfRunning(since: nil)

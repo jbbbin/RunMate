@@ -19,5 +19,5 @@ Firebase 설정 파일이 없어도 앱은 실행되고, 프로필과 러닝 기
 
 | 인자 | 효과 |
 |---|---|
-| `-RunMateDemoRooms` | 멤버 6명이 있는 예시 그룹 방 추가 (앱을 새로 설치했을 때만) |
+| `-RunMateDemoServer` | Firebase 대신 가짜 방 서버 사용. 코드 `394823`은 친구 5명이 있는 방, `666666`은 다 찬 방 |
 | `-hasCompletedOnboarding YES` | 온보딩 건너뛰기 |

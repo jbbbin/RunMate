@@ -13,26 +13,55 @@ private struct RankedRoomMember: Identifiable {
 struct RoomRankingView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(RunRecordStore.self) private var recordStore: RunRecordStore?
+    @Environment(RoomStore.self) private var rooms: RoomStore?
 
-    let room: JourneyRoom
+    private let initialRoom: JourneyRoom
     private let injectedRecords: [RunRecord]?
     private let injectedDate: Date?
     private let calendar = Calendar.running
 
     @State private var selectedPeriod: RunPeriod
     @State private var periodOffset = 0
+    @State private var friendRecords: FriendRecords?
+    @State private var didFailToLoad = false
+    @State private var retryCount = 0
 
-    /// `records`에는 모든 멤버의 기록을 넣습니다. 넣지 않으면 이 기기에 있는 내 기록만 씁니다.
+    /// 서버에서 받은 친구들의 기록과 그 기간. 기간을 바꾼 직후에 예전 기간의 숫자를 보여 주지 않게 함께 기억합니다.
+    private struct FriendRecords {
+        let interval: DateInterval
+        let records: [RunRecord]
+    }
+
+    /// 이 값이 바뀌면 친구 기록을 다시 받습니다. 친구가 러닝을 끝내 거리가 늘었을 때도 바뀝니다.
+    private struct LoadKey: Equatable {
+        let interval: DateInterval
+        let friendMeters: Double
+        let retryCount: Int
+    }
+
+    /// `records`에는 모든 멤버의 기록을 넣습니다. 넣지 않으면 내 기록은 기기에서, 친구 기록은 서버에서 가져옵니다.
     init(
         room: JourneyRoom,
         records: [RunRecord]? = nil,
         referenceDate: Date? = nil,
         initialPeriod: RunPeriod = .weekly
     ) {
-        self.room = room
+        initialRoom = room
         injectedRecords = records
         injectedDate = referenceDate
         _selectedPeriod = State(initialValue: initialPeriod)
+    }
+
+    private var room: JourneyRoom {
+        rooms?.rooms.first { $0.id == initialRoom.id } ?? initialRoom
+    }
+
+    private var loadKey: LoadKey {
+        LoadKey(
+            interval: displayedInterval,
+            friendMeters: room.members.reduce(0) { $0 + ($1.id == RoomStore.selfID ? 0 : $1.distanceMeters ?? 0) },
+            retryCount: retryCount
+        )
     }
 
     private var displayedInterval: DateInterval {
@@ -41,11 +70,13 @@ struct RoomRankingView: View {
         return selectedPeriod.interval(containing: date, calendar: calendar)
     }
 
-    /// 친구들의 기록은 방을 서버와 연결해야 받을 수 있습니다. 그전에는 0km로 단정하지 않고 거리를 비워 둡니다.
+    /// 친구들의 기록을 아직 받지 못했으면 0km로 단정하지 않고 거리를 비워 둡니다.
     private var rankedMembers: [RankedRoomMember] {
-        let records = (injectedRecords ?? recordStore?.records(inRoom: room.id) ?? []).finished(in: displayedInterval)
+        let friends = friendRecords.flatMap { $0.interval == displayedInterval ? $0.records : nil }
+        let records = (injectedRecords ?? (recordStore?.records(inRoom: room.id) ?? []) + (friends ?? []))
+            .finished(in: displayedInterval)
         let members = room.members.map { member -> (member: RoomMember, meters: Double?) in
-            let isKnown = injectedRecords != nil || member.id == RoomStore.selfID
+            let isKnown = injectedRecords != nil || friends != nil || member.id == RoomStore.selfID
             return (member, isKnown ? records.filter { $0.userID == member.id }.totalMeters : nil)
         }
         let sorted = members.enumerated().sorted { lhs, rhs in
@@ -87,11 +118,20 @@ struct RoomRankingView: View {
                         }
                     }
                     .padding(.horizontal, 19)
+
+                    if didFailToLoad {
+                        Button("친구 기록을 불러오지 못했어요. 다시 시도") { retryCount += 1 }
+                            .font(JourneyFont.caption)
+                            .foregroundStyle(.white.opacity(0.75))
+                            .frame(minHeight: 44)
+                            .padding(.top, 12)
+                    }
                 }
                 .padding(.bottom, 32)
             }
             .scrollIndicators(.hidden)
         }
+        .task(id: loadKey) { await loadFriendRecords(during: displayedInterval) }
         .background(Color(red: 6 / 255, green: 13 / 255, blue: 46 / 255).ignoresSafeArea())
         .navigationBarBackButtonHidden(true)
         .navigationBarTitleDisplayMode(.inline)
@@ -116,6 +156,19 @@ struct RoomRankingView: View {
                     .foregroundStyle(.white)
                     .lineLimit(1)
             }
+        }
+    }
+
+    private func loadFriendRecords(during interval: DateInterval) async {
+        guard injectedRecords == nil, let rooms else { return }
+        didFailToLoad = false
+        do {
+            let records = try await rooms.friendRecords(inRoom: initialRoom.id, during: interval)
+            guard !Task.isCancelled else { return }
+            friendRecords = FriendRecords(interval: interval, records: records)
+        } catch {
+            guard !Task.isCancelled else { return }
+            didFailToLoad = true
         }
     }
 
@@ -385,6 +438,6 @@ private enum RankingPreview {
     let room = RankingPreview.room(count: 6)
     NavigationStack { RoomRankingView(room: room, records: [], referenceDate: RankingPreview.date) }
 }
-#Preview("친구 기록 연결 전") {
+#Preview("친구 기록을 받기 전") {
     NavigationStack { RoomRankingView(room: RankingPreview.room(count: 6)) }
 }

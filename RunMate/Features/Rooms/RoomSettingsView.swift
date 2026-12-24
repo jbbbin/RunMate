@@ -21,6 +21,7 @@ struct RoomSettingsView: View {
     @State private var didCopyCode = false
     @State private var showsLeaveConfirmation = false
     @State private var feedbackMessage: String?
+    @State private var isWorking = false
 
     private enum Layout {
         static let horizontalInset: CGFloat = 35
@@ -80,11 +81,14 @@ struct RoomSettingsView: View {
                     Text("방 나가기")
                         .font(.custom("Pretendard-SemiBold", size: 20))
                         .foregroundStyle(.white)
+                        .opacity(isWorking ? 0 : 1)
+                        .overlay { if isWorking { ProgressView().tint(.white) } }
                         .frame(maxWidth: .infinity)
                         .frame(height: Layout.fieldHeight)
                         .background(Color(red: 1, green: 0, blue: 0), in: Capsule())
                 }
                 .buttonStyle(.plain)
+                .disabled(isWorking)
                 .padding(.horizontal, 36)
                 .padding(.bottom, 25)
                 .accessibilityIdentifier("roomSettings.leave")
@@ -246,18 +250,32 @@ struct RoomSettingsView: View {
             feedbackMessage = "방 이름 수정 기능이 연결되지 않았어요."
             return
         }
-        do {
-            try rooms.renameRoom(room.id, to: trimmed)
-            isNameFocused = false
-            isEditingName = false
-        } catch {
-            feedbackMessage = error.localizedDescription
+        guard !isWorking else { return }
+        isWorking = true
+        Task {
+            defer { isWorking = false }
+            do {
+                try await rooms.renameRoom(room.id, to: trimmed)
+                isNameFocused = false
+                isEditingName = false
+            } catch {
+                feedbackMessage = error.localizedDescription
+            }
         }
     }
 
+    /// 나가는 데 성공하면 방이 목록에서 사라지고, `RoomsView`가 방 화면과 이 화면을 함께 닫습니다.
     private func leaveRoom() {
-        // 방 나가기 API가 아직 없습니다. 서버 성공 응답 전에는 목록과 Navigation을 변경하지 않습니다.
-        feedbackMessage = "방 나가기 기능이 아직 연결되지 않았어요."
+        guard let rooms, !isWorking else { return }
+        isWorking = true
+        Task {
+            defer { isWorking = false }
+            do {
+                try await rooms.leaveGroup(room.id)
+            } catch {
+                feedbackMessage = error.localizedDescription
+            }
+        }
     }
 }
 
@@ -269,8 +287,10 @@ private func roomSettingsPreview(
 ) -> some View {
     let defaults = UserDefaults(suiteName: "RunMate.RoomSettingsPreview.\(UUID().uuidString)")!
     let rooms = RoomStore(defaults: defaults)
-    _ = try? rooms.createGroup(name: "시시비비", pinAfterCreating: false)
-    let room = rooms.rooms.first(where: { $0.kind == .group })!
+    let room = try! JourneyRoom(
+        id: "settings-preview", name: "시시비비", kind: .group, ownerID: RoomStore.selfID,
+        members: [RoomMember(id: RoomStore.selfID, nickname: "나")]
+    )
     return NavigationStack {
         RoomSettingsView(
             room: room, inviteCode: inviteCode,

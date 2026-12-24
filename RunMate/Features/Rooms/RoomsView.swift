@@ -5,6 +5,8 @@ struct RoomsView: View {
     @State private var showsRoomOptions = false
     @State private var showsCreateRoom = false
     @State private var showsJoinRoom = false
+    @State private var openedGroup: JourneyRoom?
+    @State private var showsGroup = false
 
     var body: some View {
         NavigationStack {
@@ -19,8 +21,9 @@ struct RoomsView: View {
                 LazyVStack(spacing: 22) {
                     ForEach(rooms.rooms) { room in
                         if room.kind == .group {
-                            NavigationLink {
-                                GroupRoomView(room: room)
+                            Button {
+                                openedGroup = room
+                                showsGroup = true
                             } label: {
                                 JourneyRoomCard(room: room, isPinned: rooms.pinnedRoomID == room.id)
                             }
@@ -60,6 +63,13 @@ struct RoomsView: View {
             .background { JourneyBackground(imageName: "SEOUL", dimmed: true) }
             .toolbar(.hidden, for: .navigationBar)
             .sensoryFeedback(.selection, trigger: rooms.pinnedRoomID)
+            .navigationDestination(isPresented: $showsGroup) {
+                if let openedGroup { GroupRoomView(room: openedGroup) }
+            }
+            // 방에서 나가면 그 방 화면과 위에 열린 설정·랭킹 화면을 한 번에 닫습니다.
+            .onChange(of: rooms.rooms.map(\.id)) { _, ids in
+                if let openedGroup, !ids.contains(openedGroup.id) { showsGroup = false }
+            }
             .navigationDestination(isPresented: $showsCreateRoom) {
                 CreateRoomView()
             }

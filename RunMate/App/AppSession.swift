@@ -15,6 +15,7 @@ final class AppSession {
 
     @ObservationIgnored private let records: RunRecordStore
     @ObservationIgnored private let profileFile: LocalProfileFile
+    @ObservationIgnored private let roomService: RoomServicing
     @ObservationIgnored private let auth = AuthService()
     @ObservationIgnored private let firestore = FirestoreService()
     @ObservationIgnored private let storage = StorageService()
@@ -25,8 +26,9 @@ final class AppSession {
     @ObservationIgnored private var needsAnotherSync = false
     private static let log = Logger(subsystem: "RunMate", category: "AppSession")
 
-    init(records: RunRecordStore, profileFile: LocalProfileFile = LocalProfileFile()) {
+    init(records: RunRecordStore, roomService: RoomServicing? = nil, profileFile: LocalProfileFile = LocalProfileFile()) {
         self.records = records
+        self.roomService = roomService ?? FirestoreRoomService()
         self.profileFile = profileFile
         profile = profileFile.load()
     }
@@ -72,7 +74,10 @@ final class AppSession {
                 self.userID = userID
                 try await uploadNickname()
                 for entry in records.entries where !entry.isUploaded {
-                    try await firestore.saveRunRecord(entry.uploadRecord(userID: userID))
+                    let record = entry.uploadRecord(userID: userID)
+                    // 방마다 한 번만 더해지므로, 도중에 실패하면 처음부터 다시 보내도 됩니다.
+                    for roomID in entry.roomIDs where roomID != RoomStore.personalRoomID { try await roomService.addRun(record, toRoom: roomID) }
+                    try await firestore.saveRunRecord(record)
                     records.markUploaded(entry.id)
                 }
                 if !hasFetchedRecords {

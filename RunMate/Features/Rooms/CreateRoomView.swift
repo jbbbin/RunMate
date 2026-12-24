@@ -11,6 +11,7 @@ struct CreateRoomView: View {
     @State private var step = Step.naming
     @State private var errorMessage: String?
     @State private var didCopyCode = false
+    @State private var isWorking = false
 
     private let nameLimit = 12
 
@@ -24,7 +25,7 @@ struct CreateRoomView: View {
     }
 
     private var canCreate: Bool {
-        !trimmedName.isEmpty && trimmedName.count <= nameLimit
+        !isWorking && !trimmedName.isEmpty && trimmedName.count <= nameLimit
     }
 
     var body: some View {
@@ -82,7 +83,7 @@ struct CreateRoomView: View {
                 .padding(.top, 5)
                 .padding(.trailing, 11)
 
-            RoomFlowPrimaryButton(title: "방 만들기", isEnabled: canCreate, action: createRoom)
+            RoomFlowPrimaryButton(title: "방 만들기", isEnabled: canCreate, isWorking: isWorking, action: createRoom)
                 .padding(.top, 16)
                 .accessibilityIdentifier("rooms.save")
         }
@@ -149,15 +150,18 @@ struct CreateRoomView: View {
 
     private func createRoom() {
         guard canCreate else { return }
-        do {
-            let roomID = try rooms.createGroup(name: trimmedName, pinAfterCreating: true)
-            inviteCode = rooms.rooms.first { $0.id == roomID }?.inviteCode ?? ""
-            isNameFocused = false
-            withAnimation(.easeInOut(duration: 0.2)) {
-                step = .completed
+        isWorking = true
+        isNameFocused = false
+        Task {
+            defer { isWorking = false }
+            do {
+                inviteCode = try await rooms.createGroup(name: trimmedName).inviteCode ?? ""
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    step = .completed
+                }
+            } catch {
+                errorMessage = error.localizedDescription
             }
-        } catch {
-            errorMessage = error.localizedDescription
         }
     }
 }
@@ -197,6 +201,8 @@ struct RoomFlowTextField: View {
 struct RoomFlowPrimaryButton: View {
     let title: String
     let isEnabled: Bool
+    /// 서버의 답을 기다리는 동안 글자 대신 돌아가는 표시를 보여 줍니다.
+    var isWorking = false
     let action: () -> Void
 
     var body: some View {
@@ -204,6 +210,8 @@ struct RoomFlowPrimaryButton: View {
             Text(title)
                 .font(.custom("Pretendard-Bold", size: 20))
                 .foregroundStyle(isEnabled ? Color.black : Color.white.opacity(0.85))
+                .opacity(isWorking ? 0 : 1)
+                .overlay { if isWorking { ProgressView().tint(.white) } }
                 .frame(maxWidth: .infinity)
                 .frame(height: 51)
                 .background(isEnabled ? Color.white : Color.white.opacity(0.2), in: Capsule())

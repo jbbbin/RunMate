@@ -21,18 +21,23 @@ final class RunCoordinator {
     @ObservationIgnored private let makeTracker: @MainActor () -> RunDistanceTracking
     @ObservationIgnored private let currentJourney: @MainActor () -> RunJourney?
     @ObservationIgnored private let timing: RunSession.Timing
+    @ObservationIgnored private let progressInterval: Duration
+    @ObservationIgnored private var progressTask: Task<Void, Never>?
 
     /// - Parameters:
     ///   - link: 워치와의 연결.
     ///   - makeTracker: iPhone이 직접 잴 때 쓸 측정기를 만드는 방법.
     ///   - currentJourney: 워치에서 먼저 시작했을 때 어떤 여정으로 달리는지(지금 핀한 방).
     ///   - timing: 카운트다운·대기 시간. 테스트에서만 바꿉니다.
+    ///   - progressInterval: 친구들에게 지금 거리를 알리는 간격. 짧을수록 서버 사용량이 늘어납니다.
     init(
         link: WatchRunLinking,
         makeTracker: @escaping @MainActor () -> RunDistanceTracking,
         currentJourney: @escaping @MainActor () -> RunJourney?,
-        timing: RunSession.Timing = RunSession.Timing()
+        timing: RunSession.Timing = RunSession.Timing(),
+        progressInterval: Duration = .seconds(30)
     ) {
+        self.progressInterval = progressInterval
         self.link = link
         self.timing = timing
         self.makeTracker = makeTracker
@@ -71,7 +76,20 @@ final class RunCoordinator {
             self.close()
         }
         records.runDidStart()
+        reportProgress(of: run)
         return run
+    }
+
+    /// 친구들이 지금 거리를 볼 수 있게 달리는 동안 주기적으로 알립니다.
+    private func reportProgress(of run: RunSession) {
+        progressTask?.cancel()
+        progressTask = Task { [weak self, weak run] in
+            while true {
+                try? await Task.sleep(for: self?.progressInterval ?? .zero)
+                guard !Task.isCancelled, let self, let run, self.activeRun === run, !run.isFinished else { return }
+                self.records.runDidUpdate(distanceMeters: run.distanceMeters)
+            }
+        }
     }
 
     private func receive(_ status: RunLinkStatus) {
@@ -129,6 +147,8 @@ extension RunCoordinator {
 @MainActor
 protocol RunRecordSyncing {
     func runDidStart()
+    /// 달리는 동안 일정한 간격으로 부릅니다.
+    func runDidUpdate(distanceMeters: Double)
     /// - Parameter id: 러닝 한 번의 번호. 같은 러닝을 두 번 저장하지 않게 합니다.
     func runDidFinish(_ result: RunResult, id: UUID)
     /// 결과 없이 그만뒀을 때(카운트다운 중 취소, 권한 없음 등).
@@ -137,6 +157,7 @@ protocol RunRecordSyncing {
 
 struct NoRunRecordSync: RunRecordSyncing {
     func runDidStart() {}
+    func runDidUpdate(distanceMeters: Double) {}
     func runDidFinish(_ result: RunResult, id: UUID) {}
     func runDidCancel() {}
 }

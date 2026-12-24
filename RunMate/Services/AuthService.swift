@@ -2,6 +2,8 @@ import FirebaseAuth
 
 @MainActor
 struct AuthService {
+    private static var signIn: Task<String, Error>?
+
     var currentUserID: String? {
         guard FirebaseConfiguration.isReady else { return nil }
         return Auth.auth().currentUser?.uid
@@ -17,7 +19,12 @@ struct AuthService {
     func signInAnonymously() async throws -> String {
         try FirebaseConfiguration.requireConfigured()
         if let userID = currentUserID { return userID }
-        return try await Auth.auth().signInAnonymously().user.uid
+        // 기록과 방이 동시에 로그인을 요청해도 게스트 계정이 두 개 생기지 않게 하나로 합칩니다.
+        if let signIn = Self.signIn { return try await signIn.value }
+        let signIn = Task { try await Auth.auth().signInAnonymously().user.uid }
+        Self.signIn = signIn
+        defer { Self.signIn = nil }
+        return try await signIn.value
     }
 
     func signOut() throws {
