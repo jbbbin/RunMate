@@ -22,6 +22,14 @@ struct RunRecorder: RunRecordSyncing {
         Task { await session.sync() }
     }
 
+    /// 나중에 도착한 워치 러닝을 기록에 넣습니다. 달릴 때 참여하던 방에 더하고, 그사이 나간 방에는 더하지 않습니다.
+    func watchRunDidArrive(_ run: RunSummary) {
+        let known = Set(run.roomIDs ?? [])
+        records.receive(run, roomIDs: rooms.rooms.filter { $0.kind == .personal || known.contains($0.id) }.map(\.id))
+        rooms.updateSelf(nickname: session.profile?.nickname, entries: records.entries)
+        Task { await session.sync() }
+    }
+
     func runDidCancel() {
         rooms.setSelfRunning(since: nil)
     }

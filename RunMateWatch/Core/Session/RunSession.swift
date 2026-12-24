@@ -91,7 +91,7 @@ final class RunSession {
         provider.onEvent = { [weak self] event in self?.handle(event) }
         provider.finalCompanionMessage = { [weak self] result in self?.finalStatusData(for: result) }
         sync.onJourney = { [weak self] journey in self?.receive(journey) }
-        sync.activate()
+        reconnectToPhone()
     }
 
     // MARK: 화면이 부르는 동작
@@ -172,7 +172,7 @@ final class RunSession {
     /// 러닝을 끝냅니다. 건강 앱에 운동을 저장하고, 요약을 만들어 `phase = .finished(summary)`로 바꿉니다.
     /// 일시정지 중에도 부를 수 있습니다.
     ///
-    /// - 거리가 0보다 크면 로컬 저장소에 기록하고(여정 누적 거리 증가) 동기화 경계에 넘깁니다.
+    /// - 거리가 0보다 크면 워치에 기록하고 iPhone으로 보냅니다. iPhone이 없으면 갖고 있다가 연결되면 보냅니다.
     /// - 거리가 0이면 요약은 보여주되(페이스 "--’--”") 기록·동기화는 하지 않습니다.
     /// - 건강 앱 저장에 실패해도 마지막 실시간 값으로 요약을 만들어 로컬에는 남기고, `failure = .saveFailed`를 띄웁니다.
     func end() async {
@@ -201,6 +201,7 @@ final class RunSession {
             enqueueNewArrivals()
         }
         let summary = RunSummary(
+            id: linkRunID.uuidString,
             distanceMeters: distanceMeters,
             // 러닝 시계와 같은 값이 보이도록 반올림하지 않고 버립니다.
             durationSeconds: result.duration.isFinite ? Int(max(result.duration, 0)) : 0,
@@ -208,15 +209,14 @@ final class RunSession {
             finishedAt: result.finishedAt,
             averageHeartRate: result.averageHeartRate
         )
-        let shouldRecord = summary.distanceMeters > 0
-        if shouldRecord { store.add(summary, startedFrom: base) }
+        if summary.isRecordable { store.add(summary) }
 
         phase = .finished(summary)
         isEnding = false
         isPrepared = false
         haptics.play(.end)
 
-        if shouldRecord { await sync.runDidFinish(summary) }
+        sendPendingRuns()
     }
 
     /// 현재 `pendingArrival`을 다 보여줬음을 알립니다. 대기 중인 다음 도착이 있으면 이어서 나옵니다.
@@ -300,15 +300,23 @@ final class RunSession {
 
     // MARK: 여정 거리
 
-    /// 워치 앱이 화면에 나올 때마다 부릅니다. iPhone과 연결할 준비가 끝나지 않았다면 다시 시도합니다.
+    /// 워치 앱이 화면에 나올 때마다 부릅니다. iPhone과 연결할 준비가 끝나지 않았다면 다시 시도하고,
+    /// 아직 iPhone에 더해지지 않은 러닝이 있으면 다시 보냅니다.
     func reconnectToPhone() {
         sync.activate()
+        sendPendingRuns()
+    }
+
+    /// iPhone이 기록에 넣었다고 알려 올 때까지 갖고 있는 러닝을 보냅니다. 여러 번 보내도 iPhone에는 한 번만 더해집니다.
+    private func sendPendingRuns() {
+        sync.send(store.progress.pendingRuns)
     }
 
     /// iPhone이 알려 준 핀한 방의 거리를 반영합니다.
     /// iPhone도 러닝을 시작할 때의 거리를 끝까지 쓰므로, 달리는 중이거나 기록 화면이 떠 있으면 저장만 하고 다음 러닝부터 씁니다.
     private func receive(_ journey: WatchJourney) {
         store.receive(journey)
+        sendPendingRuns()
         guard phase == .idle, !isStarting else { return }
         updateBase()
     }

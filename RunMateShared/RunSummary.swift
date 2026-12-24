@@ -1,9 +1,8 @@
 import Foundation
 
-/// 한 번의 러닝 결과입니다. "오늘의 기록" 화면과 로컬 저장, 추후 iOS 동기화에 그대로 씁니다.
-/// iOS `RunRecord`(users/{uid}/runRecords)와 필드·단위(m, 초)를 맞췄고, `userID`는 iOS 쪽에서 채웁니다.
+/// 워치로 잰 러닝 한 번의 결과입니다. 워치의 "오늘의 기록" 화면과 저장, iPhone으로 보내기에 그대로 씁니다.
 struct RunSummary: Codable, Identifiable, Equatable, Sendable {
-    /// 워치에서 만든 고유 ID. 동기화 시 중복 업로드를 막는 키로 쓸 수 있습니다.
+    /// 러닝 한 번의 번호. 러닝 중에 iPhone과 주고받는 `RunLinkStatus.runID`와 같아서, 함께 달린 러닝을 두 번 기록하지 않습니다.
     let id: String
     var distanceMeters: Double
     /// 일시정지 구간을 뺀 실제 운동 시간(초).
@@ -13,6 +12,11 @@ struct RunSummary: Codable, Identifiable, Equatable, Sendable {
     var finishedAt: Date
     /// 평균 심박수(bpm). 심박 샘플이 없었으면 nil.
     var averageHeartRate: Double?
+    /// 끝냈을 때 참여하고 있던 방들. iPhone에서 방 목록을 받은 적이 없으면 `nil`.
+    var roomIDs: [String]?
+
+    /// 기록으로 남길 만한 러닝인지. 거리나 시간이 0이면 남기지 않습니다.
+    var isRecordable: Bool { distanceMeters.isFinite && distanceMeters > 0 && durationSeconds > 0 }
 
     init(
         id: String = UUID().uuidString,

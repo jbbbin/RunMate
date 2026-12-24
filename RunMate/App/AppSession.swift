@@ -73,7 +73,7 @@ final class AppSession {
                 let userID = try await auth.signInAnonymously()
                 self.userID = userID
                 try await uploadNickname()
-                for entry in records.entries where !entry.isUploaded {
+                for entry in records.entries where entry.shouldUpload() {
                     let record = entry.uploadRecord(userID: userID)
                     // 방마다 한 번만 더해지므로, 도중에 실패하면 처음부터 다시 보내도 됩니다.
                     for roomID in entry.roomIDs where roomID != RoomStore.personalRoomID { try await roomService.addRun(record, toRoom: roomID) }

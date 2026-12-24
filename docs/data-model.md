@@ -31,9 +31,15 @@
 | 러닝 기록 전체, 업로드 여부 | `Application Support/RunRecords.json` | `RunRecordStore` |
 | 달리는 중인 러닝 (끝나면 삭제) | `Application Support/ActiveRun.json` | `RunSnapshotFile` |
 | 방 목록, 고정한 방. 친구 방은 마지막으로 받은 모습 | UserDefaults `RunMate.rooms.v2` | `RoomStore` |
-| (워치) 핀한 방의 여정 거리, 워치로 달린 기록 | 워치의 UserDefaults `RunMateWatch.journeyProgress.v1` | `JourneyProgressStore` |
+| (워치) 핀한 방의 여정 거리, 워치로 달린 기록, 아직 iPhone에 더해지지 않은 기록 | 워치의 UserDefaults `RunMateWatch.journeyProgress.v2` | `JourneyProgressStore` |
 
-핀한 방이나 그 방의 거리가 바뀌면 iPhone이 방 ID와 거리만 워치로 보냅니다(`WatchJourneySync`, 서버를 거치지 않음). 워치는 받은 거리를 기준으로 도시를 보여 주고, 달리는 중에 온 값은 다음 러닝부터 씁니다.
+### 워치와 iPhone 맞추기 (서버를 거치지 않음)
+
+- **iPhone → 워치:** 핀한 방의 ID와 거리, 참여한 방 목록, 이미 기록한 워치 러닝의 번호를 바뀔 때마다 보냅니다(`WatchJourneySync`). 워치는 받은 거리로 도시를 보여 주고, 달리는 중에 온 값은 다음 러닝부터 씁니다.
+- **워치 → iPhone:** 워치로 잰 러닝을 끝낼 때마다 보냅니다. iPhone이 없으면 워치가 갖고 있다가 연결되면 전하고, iPhone이 "기록했다"고 알려 올 때까지 지우지 않습니다.
+- 러닝 번호가 같으면 한 번만 기록합니다. 두 기기가 같은 시간에 따로 쟀다면 먼저 온 기록만 남깁니다.
+- 나중에 도착한 러닝은 개인 여정과, 끝냈을 때 참여하고 있던 방에 더합니다. 그사이 나간 방에는 더하지 않습니다.
+- 함께 달리다 연결이 끊겨 최종 값을 받지 못한 기록은 하루 동안 서버에 올리지 않고 워치의 값을 기다립니다.
 
 ## 서버: 내 데이터
 

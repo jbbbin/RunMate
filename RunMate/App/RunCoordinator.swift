@@ -144,6 +144,13 @@ final class RunCoordinator {
         }
     }
 
+    /// 워치가 끝낸 러닝을 받았을 때. iPhone 없이 달렸다면 한참 뒤에 올 수도 있습니다.
+    func receiveFinishedRun(_ summary: RunSummary) {
+        // 함께 달리다 연결이 끊겨 아직 끝난 줄 모르는 러닝이면, 먼저 최종 값으로 끝냅니다.
+        activeRun?.finish(with: summary)
+        records.watchRunDidArrive(summary)
+    }
+
     private func receive(_ status: RunLinkStatus) {
         if let run = activeRun, run.accepts(status) {
             run.apply(status)
@@ -208,6 +215,8 @@ protocol RunRecordSyncing {
     func runDidUpdate(distanceMeters: Double)
     /// - Parameter id: 러닝 한 번의 번호. 같은 러닝을 두 번 저장하지 않게 합니다.
     func runDidFinish(_ result: RunResult, id: UUID)
+    /// 워치가 끝낸 러닝을 보내 왔을 때. 함께 달려서 이미 기록한 러닝도 옵니다.
+    func watchRunDidArrive(_ run: RunSummary)
     /// 결과 없이 그만뒀을 때(카운트다운 중 취소, 권한 없음 등).
     func runDidCancel()
 }
@@ -216,6 +225,7 @@ struct NoRunRecordSync: RunRecordSyncing {
     func runDidStart(at date: Date) {}
     func runDidUpdate(distanceMeters: Double) {}
     func runDidFinish(_ result: RunResult, id: UUID) {}
+    func watchRunDidArrive(_ run: RunSummary) {}
     func runDidCancel() {}
 }
 

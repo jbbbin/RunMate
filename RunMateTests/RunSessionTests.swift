@@ -20,10 +20,12 @@ private final class FakeTracker: RunDistanceTracking {
 private final class FakeRecords: RunRecordSyncing {
     private(set) var startDates: [Date] = []
     private(set) var results: [(result: RunResult, id: UUID)] = []
+    private(set) var watchRuns: [RunSummary] = []
 
     func runDidStart(at date: Date) { startDates.append(date) }
     func runDidUpdate(distanceMeters: Double) {}
     func runDidFinish(_ result: RunResult, id: UUID) { results.append((result, id)) }
+    func watchRunDidArrive(_ run: RunSummary) { watchRuns.append(run) }
     func runDidCancel() {}
 }
 
@@ -203,5 +205,47 @@ struct RunSessionTests {
         let coordinator = makeCoordinator()
         coordinator.restoreInterruptedRun()
         #expect(coordinator.activeRun == nil)
+    }
+
+    @Test func 연결이_끊긴_사이_워치에서_끝낸_러닝은_도착한_기록으로_끝난다() throws {
+        let link = NoWatchRunLink()
+        let coordinator = RunCoordinator(link: link, makeTracker: { FakeTracker() }, currentJourney: { nil })
+        coordinator.records = records
+        let watchRunID = UUID()
+        link.onStatus?(RunLinkStatus(runID: watchRunID, phase: .running, elapsed: 600, distanceMeters: 2_000, sequence: 1))
+        let run = try #require(coordinator.activeRun)
+
+        let end = Date(timeIntervalSince1970: 1_750_000_000)
+        func summary(_ id: UUID) -> RunSummary {
+            RunSummary(
+                id: id.uuidString, distanceMeters: 5_000, durationSeconds: 1_500,
+                startedAt: end.addingTimeInterval(-1_500), finishedAt: end
+            )
+        }
+        // 다른 러닝의 기록이 와도 지금 러닝은 그대로입니다.
+        coordinator.receiveFinishedRun(summary(UUID()))
+        #expect(run.isActive)
+
+        coordinator.receiveFinishedRun(summary(watchRunID))
+        #expect(run.isFinished)
+        let finished = try #require(records.results.first?.result)
+        #expect(finished.distanceMeters == 5_000)
+        #expect(finished.duration == 1_500)
+        #expect(finished.finishedAt == end)
+        #expect(finished.watchRunID == watchRunID)
+        #expect(!finished.awaitsWatch)
+        #expect(records.watchRuns.count == 2)
+    }
+
+    @Test func 워치의_최종_값_없이_끝내면_기다린다고_표시한다() async throws {
+        let link = NoWatchRunLink()
+        let run = RunSession(
+            journey: journey, tracker: tracker, link: link, timing: .init(countdown: 0, watchEndWait: 0)
+        )
+        var results: [RunResult] = []
+        run.onFinish = { results.append($0) }
+        run.apply(RunLinkStatus(runID: UUID(), phase: .running, elapsed: 600, distanceMeters: 2_000, sequence: 1))
+        await run.end()
+        #expect(results.map(\.awaitsWatch) == [true])
     }
 }

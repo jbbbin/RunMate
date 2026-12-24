@@ -19,7 +19,19 @@ final class RunRecordStore {
         var roomIDs: [String]
         var averageHeartRate: Double?
         var isUploaded = false
+        /// 이 기록에 해당하는 워치 러닝의 번호. 워치가 같은 러닝을 다시 보내도 두 번 더하지 않게 합니다.
+        var watchRunID: String?
+        /// 워치의 최종 값을 기다리는 기한. 서버에 올린 거리는 고칠 수 없어서, 그때까지는 올리지 않습니다.
+        var awaitsWatchUntil: Date?
+
+        /// 서버에 올릴 차례인지.
+        func shouldUpload(at date: Date = .now) -> Bool {
+            !isUploaded && (awaitsWatchUntil ?? .distantPast) <= date
+        }
     }
+
+    /// 워치의 최종 값을 기다리는 시간(초).
+    static let watchGrace: TimeInterval = 24 * 60 * 60
 
     /// 최근에 끝난 순서.
     private(set) var entries: [Entry]
@@ -48,20 +60,60 @@ final class RunRecordStore {
     @discardableResult
     func add(_ result: RunResult, id: UUID, roomIDs: [String]) -> Bool {
         let seconds = Int(result.duration.rounded())
+        let id = (result.watchRunID ?? id).uuidString
         guard result.distanceMeters.isFinite, result.distanceMeters > 0, seconds > 0,
-              !entries.contains(where: { $0.id == id.uuidString }) else { return false }
+              !entries.contains(where: { $0.id == id }) else { return false }
+        // 워치와 iPhone이 같은 러닝을 따로 쟀는데 워치 기록이 먼저 와 있으면 그것만 남깁니다.
+        if result.watchRunID == nil, entries.contains(where: {
+            $0.watchRunID != nil && $0.isSameRun(from: result.startedAt, to: result.finishedAt)
+        }) { return false }
         entries.append(Entry(
-            id: id.uuidString,
+            id: id,
             distanceMeters: result.distanceMeters,
             durationSeconds: seconds,
             startedAt: result.startedAt,
             finishedAt: max(result.finishedAt, result.startedAt),
             roomIDs: roomIDs,
-            averageHeartRate: result.averageHeartRate
+            averageHeartRate: result.averageHeartRate,
+            watchRunID: result.watchRunID?.uuidString,
+            awaitsWatchUntil: result.awaitsWatch ? .now.addingTimeInterval(Self.watchGrace) : nil
         ))
         sortAndSave()
         return true
     }
+
+    /// 워치가 보낸 러닝을 기록에 넣습니다. iPhone 없이 달린 러닝은 여기로만 들어옵니다. 여러 번 받아도 한 번만 더해집니다.
+    /// - Parameter roomIDs: 이 러닝을 더할 방들.
+    func receive(_ run: RunSummary, roomIDs: [String]) {
+        guard run.isRecordable else { return }
+        if let index = entries.firstIndex(where: { $0.id == run.id }) {
+            // 함께 달려서 이미 기록한 러닝입니다. 최종 값을 못 받고 끝냈던 것만 고칩니다.
+            entries[index].watchRunID = run.id
+            if entries[index].awaitsWatchUntil != nil, !entries[index].isUploaded {
+                entries[index].distanceMeters = max(run.distanceMeters, entries[index].distanceMeters)
+                entries[index].durationSeconds = run.durationSeconds
+                entries[index].startedAt = run.startedAt
+                entries[index].finishedAt = max(run.finishedAt, run.startedAt)
+                entries[index].averageHeartRate = run.averageHeartRate ?? entries[index].averageHeartRate
+            }
+            entries[index].awaitsWatchUntil = nil
+        } else if let index = entries.firstIndex(where: {
+            $0.watchRunID == nil && $0.isSameRun(from: run.startedAt, to: run.finishedAt)
+        }) {
+            // 워치와 연결이 늦어 iPhone도 따로 잰 러닝입니다. 이미 있는 iPhone 기록을 남깁니다.
+            entries[index].watchRunID = run.id
+        } else {
+            entries.append(Entry(
+                id: run.id, distanceMeters: run.distanceMeters, durationSeconds: run.durationSeconds,
+                startedAt: run.startedAt, finishedAt: max(run.finishedAt, run.startedAt), roomIDs: roomIDs,
+                averageHeartRate: run.averageHeartRate, watchRunID: run.id
+            ))
+        }
+        sortAndSave()
+    }
+
+    /// 기록에 넣은 워치 러닝의 번호. 최근 것부터 담아 워치에 알려 줍니다.
+    var recordedWatchRunIDs: [String] { Array(entries.lazy.compactMap(\.watchRunID).prefix(50)) }
 
     func markUploaded(_ id: String) {
         guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
@@ -102,6 +154,13 @@ final class RunRecordStore {
 }
 
 extension RunRecordStore.Entry {
+    /// 달린 시간이 짧은 쪽의 절반 넘게 겹치면 같은 러닝으로 봅니다. 한 사람이 동시에 두 번 달릴 수는 없습니다.
+    fileprivate func isSameRun(from start: Date, to end: Date) -> Bool {
+        let overlap = min(finishedAt, end).timeIntervalSince(max(startedAt, start))
+        let shorter = min(finishedAt.timeIntervalSince(startedAt), end.timeIntervalSince(start))
+        return overlap > 0 && overlap > shorter / 2
+    }
+
     /// 서버에 올릴 기록. 심박수는 건강 정보라서 뺍니다.
     func uploadRecord(userID: String) -> RunRecord {
         var record = record(userID: userID)

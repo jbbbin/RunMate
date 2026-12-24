@@ -272,8 +272,16 @@ final class RunSession: Identifiable {
                 return
             }
             setDistance(status.distanceMeters)
-            finish(duration: status.elapsed)
+            finish(duration: status.elapsed, hasFinalValues: true)
         }
+    }
+
+    /// 워치가 따로 보내 온 최종 기록으로 끝냅니다. 이 러닝의 기록이 아니거나 이미 끝났으면 아무 일도 하지 않습니다.
+    func finish(with summary: RunSummary) {
+        guard let watchRunID, watchRunID.uuidString == summary.id, !isFinished else { return }
+        startedAt = summary.startedAt
+        setDistance(max(summary.distanceMeters, distanceMeters))
+        finish(duration: TimeInterval(summary.durationSeconds), at: summary.finishedAt, hasFinalValues: true)
     }
 
     /// 워치의 운동 세션이 끝났다는 시스템 신호. 보통은 그 전에 `ended` 상태가 먼저 옵니다.
@@ -392,9 +400,12 @@ final class RunSession: Identifiable {
         arrivals.forEach { onCheckpointReached?($0) }
     }
 
-    private func finish(duration: TimeInterval) {
+    /// - Parameters:
+    ///   - date: 끝난 시각. 정하지 않으면 지금(되살린 러닝은 끊긴 시각)입니다.
+    ///   - hasFinalValues: 워치가 보낸 최종 값으로 끝내는지.
+    private func finish(duration: TimeInterval, at date: Date? = nil, hasFinalValues: Bool = false) {
         guard !isFinished else { return }
-        let now = interruptedAt ?? .now
+        let now = date ?? interruptedAt ?? .now
         countdownTask?.cancel()
         watchWaitTask?.cancel()
         tracker.stop()
@@ -407,7 +418,9 @@ final class RunSession: Identifiable {
             finishedAt: now,
             passedCheckpointName: journey.checkpoints(from: 0, to: distanceMeters).last,
             source: measurer == .watch ? .watch : .phone,
-            averageHeartRate: heartRateCount > 0 ? heartRateSum / Double(heartRateCount) : nil
+            averageHeartRate: heartRateCount > 0 ? heartRateSum / Double(heartRateCount) : nil,
+            watchRunID: measurer == .watch ? watchRunID : nil,
+            awaitsWatch: measurer == .watch && watchRunID != nil && !hasFinalValues
         )
         // 도착 화면이 떠 있던 채로 끝났다면 결과 화면이 가려지지 않게 내립니다. (결과 화면이 같은 소식을 전합니다.)
         arrivedCheckpointName = nil

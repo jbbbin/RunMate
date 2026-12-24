@@ -24,14 +24,16 @@ struct RunMateApp: App {
         let records = RunRecordStore()
         let session = AppSession(records: records, roomService: roomService)
         rooms.updateSelf(nickname: session.profile?.nickname, entries: records.entries)
-        watchJourney = WatchJourneySync(rooms: rooms, channel: PhoneWatchJourneyChannel())
         _rooms = State(initialValue: rooms)
         _records = State(initialValue: records)
         _session = State(initialValue: session)
-        _runs = State(initialValue: RunCoordinator.live(
+        let runs = RunCoordinator.live(
             rooms: rooms,
             records: RunRecorder(session: session, rooms: rooms, records: records)
-        ))
+        )
+        _runs = State(initialValue: runs)
+        let channel = PhoneWatchJourneyChannel(onRun: { runs.receiveFinishedRun($0) })
+        watchJourney = WatchJourneySync(rooms: rooms, records: records, channel: channel)
     }
 
     var body: some Scene {

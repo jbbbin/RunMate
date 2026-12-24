@@ -18,6 +18,10 @@ struct RunResult: Equatable {
     var source: Source
     /// 분당 평균 심박수. 워치가 쟀을 때만 있습니다.
     var averageHeartRate: Double?
+    /// 워치가 잰 러닝의 번호. iPhone이 쟀다면 `nil`.
+    var watchRunID: UUID?
+    /// 워치의 최종 값을 받지 못한 채 끝났는지. 워치가 나중에 보내 주면 그 값으로 고칩니다.
+    var awaitsWatch = false
 
     /// 1km를 달리는 데 걸린 평균 시간(초). 거리가 너무 짧으면 `nil`.
     var paceSecondsPerKilometer: Double? {
