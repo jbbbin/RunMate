@@ -124,7 +124,7 @@ struct SingleRoomView: View {
         }
         .scrollIndicators(.hidden)
         .background {
-            JourneyBackground(imageName: room.location.runningImage)
+            JourneyBackground(imageName: room.location.imageName)
                 .overlay { Color.black.opacity(0.5).ignoresSafeArea() }
         }
         .navigationBarBackButtonHidden(true)
@@ -531,19 +531,17 @@ private struct SingleRoomDatePicker: View {
 private enum SingleRoomPreview {
     static let date = Calendar.current.date(from: DateComponents(year: 2026, month: 8, day: 13, hour: 18))!
 
-    static func room(location: JourneyLocation = .seoul) -> JourneyRoom {
+    static func room(distanceMeters: Double = 0) -> JourneyRoom {
         try! JourneyRoom(id: "single-preview", name: "개인방", kind: .personal,
-                         ownerID: "preview-self", members: [RoomMember(id: "preview-self", nickname: "나")],
-                         location: location, nextCheckpointName: "수원",
-                         targetDistanceMeters: 30_000, completedDistanceMeters: 0)
+                         ownerID: RoomStore.selfID, members: [RoomMember(id: RoomStore.selfID, nickname: "나", distanceMeters: distanceMeters)])
     }
 
     static var records: [RunRecord] {
         stride(from: -400, through: 0, by: 33).map { offset in
             let finish = Calendar.current.date(byAdding: .day, value: offset, to: date)!
-            return RunRecord(id: nil, userID: "preview-self", distanceMeters: Double((abs(offset) % 7) + 2) * 1_000,
+            return RunRecord(id: nil, userID: RoomStore.selfID, distanceMeters: Double((abs(offset) % 7) + 2) * 1_000,
                              durationSeconds: 1_900, startedAt: finish.addingTimeInterval(-1_900), finishedAt: finish)
-        } + [RunRecord(id: nil, userID: "preview-self", distanceMeters: 6_000,
+        } + [RunRecord(id: nil, userID: RoomStore.selfID, distanceMeters: 6_000,
                        durationSeconds: 2_100, startedAt: date.addingTimeInterval(-2_100), finishedAt: date)]
     }
 
@@ -580,5 +578,5 @@ private enum SingleRoomPreview {
     NavigationStack { SingleRoomView(room: SingleRoomPreview.room()) }
 }
 #Preview("수원 배경") {
-    NavigationStack { SingleRoomView(room: SingleRoomPreview.room(location: .suwon), recordState: .loaded(roomID: "single-preview", records: [])) }
+    NavigationStack { SingleRoomView(room: SingleRoomPreview.room(distanceMeters: 12_000), recordState: .loaded(roomID: "single-preview", records: [])) }
 }

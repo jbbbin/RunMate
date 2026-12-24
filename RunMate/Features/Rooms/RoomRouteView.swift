@@ -250,12 +250,10 @@ private enum RoomRoutePreview {
     ]
 
     static func room(kind: JourneyRoomKind) -> JourneyRoom {
-        let me = RoomMember(id: RoomStore.previewUserID, nickname: "나")
+        let me = RoomMember(id: RoomStore.selfID, nickname: "나")
         return try! JourneyRoom(
             id: "route-preview-\(kind.rawValue)", name: kind == .group ? "시시비비" : "나의 여정",
-            kind: kind, ownerID: me.id, members: [me], location: .seoul,
-            nextCheckpointName: "수원", targetDistanceMeters: 30_000,
-            completedDistanceMeters: 0
+            kind: kind, ownerID: me.id, members: [me]
         )
     }
 

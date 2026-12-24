@@ -2,8 +2,7 @@ import Foundation
 
 /// 러닝 화면이 여정에 대해 알아야 하는 것만 모은 값입니다.
 ///
-/// 지금은 로컬 미리보기 방(`JourneyRoom`)에서 만듭니다. 서버의 방·체크포인트 구조가 정해지면
-/// 이 값을 만드는 곳(`init(room:)`)만 바꾸면 되고, 러닝 화면들은 그대로 둘 수 있습니다.
+/// 핀한 방(`JourneyRoom`)에서 만듭니다. 러닝 화면들은 방을 직접 보지 않고 이 값만 봅니다.
 struct RunJourney: Equatable {
     /// 이 러닝이 속한 방. 방 없이 달리면 `nil`.
     var roomID: String?
@@ -37,7 +36,7 @@ extension RunJourney {
         self.init(
             roomID: room.id,
             placeName: room.location.name,
-            backgroundImage: room.location.runningImage,
+            backgroundImage: room.location.imageName,
             nextCheckpointName: room.nextCheckpointName,
             completedMeters: room.completedDistanceMeters,
             targetMeters: room.targetDistanceMeters
@@ -48,7 +47,7 @@ extension RunJourney {
     static let unpinned = RunJourney(
         roomID: nil,
         placeName: JourneyLocation.seoul.name,
-        backgroundImage: JourneyLocation.seoul.runningImage,
+        backgroundImage: JourneyLocation.seoul.imageName,
         nextCheckpointName: nil,
         completedMeters: 0,
         targetMeters: 0

@@ -35,7 +35,7 @@ struct JourneyRoomCard: View {
             GeometryReader { geometry in
                 ZStack {
                     Image("JourneyNoise").resizable().opacity(0.2)
-                    Image(room.location.roomImage).resizable().scaledToFill()
+                    Image(room.location.imageName).resizable().scaledToFill()
                     Color.black.opacity(0.3)
                 }
                 .frame(width: geometry.size.width, height: geometry.size.height).clipped()

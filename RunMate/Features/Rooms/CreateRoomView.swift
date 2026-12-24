@@ -150,8 +150,8 @@ struct CreateRoomView: View {
     private func createRoom() {
         guard canCreate else { return }
         do {
-            _ = try rooms.createGroup(name: trimmedName, pinAfterCreating: true)
-            inviteCode = String(Int.random(in: 10_000...99_999))
+            let roomID = try rooms.createGroup(name: trimmedName, pinAfterCreating: true)
+            inviteCode = rooms.rooms.first { $0.id == roomID }?.inviteCode ?? ""
             isNameFocused = false
             withAnimation(.easeInOut(duration: 0.2)) {
                 step = .completed

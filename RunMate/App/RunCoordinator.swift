@@ -13,7 +13,7 @@ import Observation
 final class RunCoordinator {
     fileprivate(set) var activeRun: RunSession?
 
-    /// 러닝의 시작·끝을 서버에 알리는 자리. 서버 작업이 끝나면 실제 구현으로 바꿉니다.
+    /// 러닝의 시작·끝을 기록하는 곳. 미리보기에서는 아무 일도 하지 않습니다.
     @ObservationIgnored var records: RunRecordSyncing = NoRunRecordSync()
     @ObservationIgnored private var onCheckpointReached: ((String, UUID) -> Void)?
 
@@ -53,8 +53,10 @@ final class RunCoordinator {
 
     /// 결과 화면을 닫거나, 시작에 실패해 돌아갈 때.
     func close() {
-        activeRun?.cancel()
+        guard let run = activeRun else { return }
+        run.cancel()
         activeRun = nil
+        if !run.isFinished { records.runDidCancel() }
     }
 
     private func makeRun(journey: RunJourney) -> RunSession {
@@ -62,13 +64,13 @@ final class RunCoordinator {
         let runID = run.id
         run.onCheckpointReached = { [weak self] name in self?.onCheckpointReached?(name, runID) }
         run.onFinish = { [weak self] result in
-            self?.records.runDidFinish(result, journey: journey)
+            self?.records.runDidFinish(result, id: runID)
         }
         run.onCancel = { [weak self, weak run] in
             guard let self, self.activeRun === run else { return }
             self.close()
         }
-        records.runDidStart(journey: journey)
+        records.runDidStart()
         return run
     }
 
@@ -91,16 +93,20 @@ final class RunCoordinator {
 
 extension RunCoordinator {
     /// 실제 앱에서 쓰는 구성. 핀한 방의 여정으로 달립니다.
-    static func live(rooms: RoomStore) -> RunCoordinator {
+    static func live(rooms: RoomStore, records: RunRecordSyncing) -> RunCoordinator {
         let currentJourney: @MainActor () -> RunJourney? = { rooms.pinnedRoom.map(RunJourney.init(room:)) }
         #if DEBUG
-        if let debug = RunDebugLaunch.coordinator(currentJourney: currentJourney) { return debug }
+        if let debug = RunDebugLaunch.coordinator(currentJourney: currentJourney) {
+            debug.records = records
+            return debug
+        }
         #endif
         let coordinator = RunCoordinator(
             link: HealthKitWatchRunLink(),
             makeTracker: { LocationRunTracker() },
             currentJourney: currentJourney
         )
+        coordinator.records = records
         coordinator.onCheckpointReached = { name, runID in
             Task { await ProfileNotifications.postMilestone(name, runID: runID) }
         }
@@ -119,21 +125,20 @@ extension RunCoordinator {
     }
 }
 
-/// 러닝의 시작과 끝을 서버에 알리는 자리입니다.
-///
-/// 서버 데이터 구조가 아직 정해지지 않아 지금은 아무 일도 하지 않는 구현(`NoRunRecordSync`)을 씁니다.
-/// 정해지면 이 프로토콜을 구현해 `RunCoordinator.records`에 넣으면 됩니다. 예상되는 일:
-/// - 시작: 방 멤버에게 "달리는 중"으로 보이게 하기 (`RoomMember.isRunning`)
-/// - 끝: 러닝 기록 저장(`RunResult.record(userID:)` → `FirestoreService.saveRunRecord`), 방의 누적 거리 반영
+/// 러닝의 시작과 끝을 받아 기록하는 자리입니다. 실제 구현은 `RunRecorder`입니다.
 @MainActor
 protocol RunRecordSyncing {
-    func runDidStart(journey: RunJourney)
-    func runDidFinish(_ result: RunResult, journey: RunJourney)
+    func runDidStart()
+    /// - Parameter id: 러닝 한 번의 번호. 같은 러닝을 두 번 저장하지 않게 합니다.
+    func runDidFinish(_ result: RunResult, id: UUID)
+    /// 결과 없이 그만뒀을 때(카운트다운 중 취소, 권한 없음 등).
+    func runDidCancel()
 }
 
 struct NoRunRecordSync: RunRecordSyncing {
-    func runDidStart(journey: RunJourney) {}
-    func runDidFinish(_ result: RunResult, journey: RunJourney) {}
+    func runDidStart() {}
+    func runDidFinish(_ result: RunResult, id: UUID) {}
+    func runDidCancel() {}
 }
 
 #if DEBUG

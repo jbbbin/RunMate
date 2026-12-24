@@ -8,7 +8,6 @@ struct ProfileEditView: View {
     @Environment(AppSession.self) private var session
     @FocusState private var isEditingNickname: Bool
 
-    @State private var localProfile = DeviceProfile.load()
     @State private var originalNickname = ""
     @State private var nickname = ""
     @State private var photoChange = ProfilePhotoChange.unchanged
@@ -16,28 +15,20 @@ struct ProfileEditView: View {
     @State private var showsPhotoActions = false
     @State private var showsPhotoLibrary = false
     @State private var showsCamera = false
-    @State private var showsSignOutConfirmation = false
     @State private var isLoadingPhoto = false
-    @State private var isSaving = false
     @State private var errorMessage: String?
     @State private var saveToastID: UUID?
 
-    private let nicknameLimit = 5
-
-    private var account: AccountProfile {
-        AccountProfile(userID: session.userID, nickname: session.profile?.nickname, imageURL: session.profile?.profileImageURL)
-    }
+    private let nicknameLimit = LocalProfile.nicknameLimit
 
     private var cleanNickname: String { nickname.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var hasEdits: Bool { cleanNickname != originalNickname || photoChange != .unchanged }
-    private var isBusy: Bool { isSaving || session.isBusy || isLoadingPhoto }
     private var canSave: Bool {
-        hasEdits && !isBusy && !cleanNickname.isEmpty &&
-            (cleanNickname.count <= nicknameLimit || cleanNickname == originalNickname)
+        hasEdits && !isLoadingPhoto && LocalProfile.isValid(nickname: nickname)
     }
 
     private var originalPhotoExists: Bool {
-        session.userID == nil ? localProfile.photoData != nil : account.imageURL != nil
+        session.profile?.photoData != nil
     }
 
     private var showsCurrentPhoto: Bool {
@@ -84,19 +75,7 @@ struct ProfileEditView: View {
             }
         }
         .profileScreen("프로필 설정")
-        .navigationBarBackButtonHidden(isSaving)
-        .toolbar {
-            if session.isFirebaseReady {
-                ToolbarItem(placement: .topBarTrailing) {
-                    accountMenu
-                }
-            }
-        }
-        .onChange(of: account, initial: true) { previous, current in
-            if previous.userID != current.userID || (!hasEdits && !isSaving) {
-                loadProfile()
-            }
-        }
+        .onAppear(perform: loadProfile)
         .confirmationDialog("사진 변경", isPresented: $showsPhotoActions, titleVisibility: .hidden) {
             Button("앨범에서 선택") { showsPhotoLibrary = true }
             Button("사진 촬영") { Task { await openCamera() } }
@@ -118,12 +97,6 @@ struct ProfileEditView: View {
             }
             .ignoresSafeArea()
         }
-        .confirmationDialog("게스트 계정에서 로그아웃할까요?", isPresented: $showsSignOutConfirmation, titleVisibility: .visible) {
-            Button("로그아웃", role: .destructive) { session.signOut() }
-            Button("취소", role: .cancel) {}
-        } message: {
-            Text("로그아웃한 게스트 계정의 기록은 다시 불러올 수 없어요.")
-        }
         .alert("프로필 설정", isPresented: Binding(
             get: { errorMessage != nil },
             set: { if !$0 { errorMessage = nil } }
@@ -137,23 +110,6 @@ struct ProfileEditView: View {
             try? await Task.sleep(for: .seconds(2))
             if !Task.isCancelled { saveToastID = nil }
         }
-    }
-
-    private var accountMenu: some View {
-        Menu {
-            if session.userID == nil {
-                Button("게스트 로그인", systemImage: "person") {
-                    Task { await session.signInAsGuest() }
-                }
-            } else {
-                Button("로그아웃", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
-                    showsSignOutConfirmation = true
-                }
-            }
-        } label: {
-            Label("계정", systemImage: "ellipsis")
-        }
-        .disabled(isBusy || hasEdits)
     }
 
     private var photoButton: some View {
@@ -177,7 +133,7 @@ struct ProfileEditView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("프로필 사진 변경")
-        .disabled(isBusy)
+        .disabled(isLoadingPhoto)
     }
 
     @ViewBuilder
@@ -188,13 +144,8 @@ struct ProfileEditView: View {
         case .remove:
             defaultAvatar
         case .unchanged:
-            if session.userID == nil, let data = localProfile.photoData {
+            if let data = session.profile?.photoData {
                 photo(data)
-            } else if let url = account.imageURL {
-                AsyncImage(url: url) { phase in
-                    if let image = phase.image { image.resizable().scaledToFill() }
-                    else { defaultAvatar }
-                }
             } else {
                 defaultAvatar
             }
@@ -239,7 +190,6 @@ struct ProfileEditView: View {
             .frame(minHeight: 46)
             .background(.white, in: RoundedRectangle(cornerRadius: 10))
             .accessibilityIdentifier("profile.nickname")
-            .disabled(isSaving)
 
             Text("\(nickname.count)/\(nicknameLimit)")
                 .font(JourneyFont.caption)
@@ -249,7 +199,7 @@ struct ProfileEditView: View {
 
     private var saveButton: some View {
         Button {
-            Task { await save() }
+            save()
         } label: {
             Text("저장하기")
                 .font(JourneyFont.bodyBold)
@@ -264,33 +214,16 @@ struct ProfileEditView: View {
     }
 
     private func loadProfile() {
-        originalNickname = session.userID == nil ? localProfile.nickname : account.nickname ?? "러너"
+        originalNickname = session.profile?.nickname ?? ""
         nickname = originalNickname
         photoChange = .unchanged
     }
 
-    private func save() async {
+    private func save() {
         guard canSave else { return }
-        let nicknameToSave = cleanNickname
-        let photoToSave = photoChange
-        isSaving = true
         isEditingNickname = false
-        defer { isSaving = false }
-
         do {
-            if session.userID != nil {
-                try await session.updateProfile(nickname: nicknameToSave, photoChange: photoToSave)
-            } else {
-                var updated = localProfile
-                updated.nickname = nicknameToSave
-                switch photoToSave {
-                case .unchanged: break
-                case .replace(let data): updated.photoData = data
-                case .remove: updated.photoData = nil
-                }
-                try updated.save()
-                localProfile = updated
-            }
+            try session.saveProfile(nickname: nickname, photoChange: photoChange)
             loadProfile()
             saveToastID = UUID()
         } catch {
@@ -346,38 +279,6 @@ struct ProfileEditView: View {
         }
         if authorized { showsCamera = true }
         else { errorMessage = "iPhone 설정에서 RunMate의 카메라 접근을 허용해 주세요." }
-    }
-}
-
-private struct AccountProfile: Equatable {
-    let userID: String?
-    let nickname: String?
-    let imageURL: URL?
-}
-
-private struct DeviceProfile: Codable {
-    var nickname = "러너"
-    var photoData: Data?
-
-    static func load() -> Self {
-        guard let url = try? fileURL(createDirectory: false),
-              let data = try? Data(contentsOf: url),
-              let profile = try? JSONDecoder().decode(Self.self, from: data) else { return Self() }
-        return profile
-    }
-
-    func save() throws {
-        let url = try Self.fileURL(createDirectory: true)
-        try JSONEncoder().encode(self).write(to: url, options: .atomic)
-    }
-
-    private static func fileURL(createDirectory: Bool) throws -> URL {
-        try FileManager.default.url(
-            for: .applicationSupportDirectory,
-            in: .userDomainMask,
-            appropriateFor: nil,
-            create: createDirectory
-        ).appendingPathComponent("GuestProfile.json")
     }
 }
 

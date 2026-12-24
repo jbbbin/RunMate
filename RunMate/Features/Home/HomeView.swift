@@ -14,7 +14,7 @@ struct HomeView: View {
                         onSettings: { profilePath = [.settings] },
                         onStart: { runs.start(journey: RunJourney(room: room)) }
                     )
-                    .background { JourneyBackground(imageName: room.location.runningImage) }
+                    .background { JourneyBackground(imageName: room.location.imageName) }
                     .toolbar(.hidden, for: .navigationBar)
                 } else {
                     ContentUnavailableView("핀한 방이 없어요", systemImage: "house.lodge", description: Text("방 탭에서 함께 달릴 여정을 선택해 주세요."))

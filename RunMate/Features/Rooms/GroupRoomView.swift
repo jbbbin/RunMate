@@ -98,7 +98,7 @@ struct GroupRoomView: View {
             }
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink {
-                    RoomSettingsView(room: room, inviteCode: nil,
+                    RoomSettingsView(room: room, inviteCode: room.inviteCode,
                                      showsInviteCode: true, showsLeaveButton: true)
                 } label: {
                     Image(systemName: "gearshape")
@@ -249,8 +249,7 @@ private enum GroupRoomPreview {
         }
         return try! JourneyRoom(
             id: "group-preview-\(memberCount)", name: "시시비비", kind: .group,
-            ownerID: members[0].id, members: members, location: .seoul,
-            nextCheckpointName: "수원", targetDistanceMeters: 39_000, completedDistanceMeters: 9_000
+            ownerID: members[0].id, members: members
         )
     }
 }

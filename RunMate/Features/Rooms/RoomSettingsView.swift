@@ -269,6 +269,7 @@ private func roomSettingsPreview(
 ) -> some View {
     let defaults = UserDefaults(suiteName: "RunMate.RoomSettingsPreview.\(UUID().uuidString)")!
     let rooms = RoomStore(defaults: defaults)
+    _ = try? rooms.createGroup(name: "시시비비", pinAfterCreating: false)
     let room = rooms.rooms.first(where: { $0.kind == .group })!
     return NavigationStack {
         RoomSettingsView(

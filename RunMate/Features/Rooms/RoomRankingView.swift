@@ -73,8 +73,8 @@ struct RoomRankingView: View {
         if let previewCurrentUserID { return previewCurrentUserID }
         if let userID = session?.userID, room.members.contains(where: { $0.id == userID }) { return userID }
         // 현재 RoomStore의 방은 Firebase UID와 분리된 로컬 Preview 데이터입니다.
-        return room.members.contains(where: { $0.id == RoomStore.previewUserID })
-            ? RoomStore.previewUserID : nil
+        return room.members.contains(where: { $0.id == RoomStore.selfID })
+            ? RoomStore.selfID : nil
     }
 
     private var rankedMembers: [RankedRoomMember]? {
@@ -381,12 +381,11 @@ private enum RankingPreview {
     static func room(count: Int) -> JourneyRoom {
         let names = ["빈", "젠", "클레어", "하르딘", "루크", "나"]
         let members = (0..<count).map { index in
-            RoomMember(id: index == count - 1 ? RoomStore.previewUserID : "preview-\(index)", nickname: names[index])
+            RoomMember(id: index == count - 1 ? RoomStore.selfID : "preview-\(index)", nickname: names[index])
         }
         return try! JourneyRoom(
             id: "ranking-preview", name: "시시비비", kind: .group,
-            ownerID: members[0].id, members: members, location: .seoul,
-            nextCheckpointName: "수원", targetDistanceMeters: 39_000, completedDistanceMeters: 9_000
+            ownerID: members[0].id, members: members
         )
     }
 
@@ -428,13 +427,13 @@ private enum RankingPreview {
 }
 #Preview("현재 사용자 1위") {
     let room = RankingPreview.room(count: 6)
-    NavigationStack { RoomRankingView(room: room, records: RankingPreview.records(for: room, currentUserFirst: true), previewCurrentUserID: RoomStore.previewUserID, referenceDate: RankingPreview.date) }
+    NavigationStack { RoomRankingView(room: room, records: RankingPreview.records(for: room, currentUserFirst: true), previewCurrentUserID: RoomStore.selfID, referenceDate: RankingPreview.date) }
 }
 #Preview("현재 사용자 하위") {
     let room = RankingPreview.room(count: 6)
-    NavigationStack { RoomRankingView(room: room, records: RankingPreview.records(for: room), previewCurrentUserID: RoomStore.previewUserID, referenceDate: RankingPreview.date) }
+    NavigationStack { RoomRankingView(room: room, records: RankingPreview.records(for: room), previewCurrentUserID: RoomStore.selfID, referenceDate: RankingPreview.date) }
 }
 #Preview("모두 0km") {
     let room = RankingPreview.room(count: 6)
-    NavigationStack { RoomRankingView(room: room, records: [], previewCurrentUserID: RoomStore.previewUserID, referenceDate: RankingPreview.date) }
+    NavigationStack { RoomRankingView(room: room, records: [], previewCurrentUserID: RoomStore.selfID, referenceDate: RankingPreview.date) }
 }

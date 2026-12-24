@@ -49,7 +49,13 @@ final class RunSession: Identifiable {
     private(set) var phase: Phase = .preparing
     private(set) var distanceMeters: Double = 0
     /// 분당 심박수. 워치가 잴 때만 값이 있습니다.
-    private(set) var heartRate: Double?
+    private(set) var heartRate: Double? {
+        didSet {
+            guard let heartRate, heartRate > 0, phase == .running else { return }
+            heartRateSum += heartRate
+            heartRateCount += 1
+        }
+    }
     /// 방금 도착해서 축하 화면을 띄워야 하는 체크포인트. 확인을 누르면 `nil`이 됩니다.
     private(set) var arrivedCheckpointName: String?
     private(set) var failure: Failure?
@@ -75,6 +81,9 @@ final class RunSession: Identifiable {
     @ObservationIgnored private var measurer: Measurer = .undecided
     @ObservationIgnored private var clock = RunClock()
     @ObservationIgnored private var startedAt: Date?
+    /// 평균 심박수를 구하려고 달리는 동안 받은 값을 모읍니다.
+    @ObservationIgnored private var heartRateSum: Double = 0
+    @ObservationIgnored private var heartRateCount = 0
     @ObservationIgnored private var passedCheckpointName: String?
     /// 워치가 깨어났다고 답했는지.
     @ObservationIgnored private var watchLaunched = false
@@ -326,7 +335,8 @@ final class RunSession: Identifiable {
             startedAt: startedAt ?? now.addingTimeInterval(-duration),
             finishedAt: now,
             passedCheckpointName: passedCheckpointName,
-            source: measurer == .watch ? .watch : .phone
+            source: measurer == .watch ? .watch : .phone,
+            averageHeartRate: heartRateCount > 0 ? heartRateSum / Double(heartRateCount) : nil
         )
         // 도착 화면이 떠 있던 채로 끝났다면 결과 화면이 가려지지 않게 내립니다. (결과 화면이 같은 소식을 전합니다.)
         arrivedCheckpointName = nil
@@ -390,10 +400,10 @@ extension RunJourney {
     static let preview = RunJourney(
         roomID: "preview",
         placeName: "서울",
-        backgroundImage: "SeoulRunning",
+        backgroundImage: "SEOUL",
         nextCheckpointName: "수원",
-        completedMeters: 10_000,
-        targetMeters: 30_000
+        completedMeters: 2_000,
+        targetMeters: 10_000
     )
 }
 

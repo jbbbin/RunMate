@@ -99,7 +99,7 @@ struct JourneyCheckpointCard: View {
 
 struct JourneyRunner: View {
     let room: JourneyRoom
-    var currentUserID = "preview-self"
+    var currentUserID = RoomStore.selfID
 
     private var runningFriends: Int {
         room.members.filter { $0.id != currentUserID && $0.isRunning }.count

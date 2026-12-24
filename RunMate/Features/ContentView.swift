@@ -2,7 +2,6 @@ import SwiftUI
 import UIKit
 
 struct ContentView: View {
-    @Environment(AppSession.self) private var session
     @Environment(RunCoordinator.self) private var runs
     @State private var selectedTab = MainTab.running
     @State private var profilePath: [ProfileRoute] = []
@@ -44,21 +43,15 @@ struct ContentView: View {
             RunFlowView(session: run) { runs.close() }
                 .tint(.accentColor)
         }
-        .alert("확인이 필요해요", isPresented: Binding(
-            get: { session.errorMessage != nil },
-            set: { if !$0 { session.errorMessage = nil } }
-        )) {
-            Button("확인", role: .cancel) { session.errorMessage = nil }
-        } message: {
-            Text(session.errorMessage ?? "")
-        }
     }
 }
 
 #Preview {
     let rooms = RoomStore(defaults: UserDefaults(suiteName: "RunMate.CanvasPreview")!)
+    let records = RunRecordStore(url: .temporaryDirectory.appending(path: "CanvasPreviewRecords.json"))
     return ContentView()
-        .environment(AppSession())
+        .environment(AppSession(records: records))
         .environment(rooms)
+        .environment(records)
         .environment(RunCoordinator.preview(rooms: rooms))
 }

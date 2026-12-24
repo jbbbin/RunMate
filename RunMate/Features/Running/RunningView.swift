@@ -142,10 +142,10 @@ struct RunProgressBar: View {
 
 #Preview("달리는 중") {
     RunningView(session: .preview(.running))
-        .background { RunBackdrop(imageName: "SeoulRunning", style: .clear) }
+        .background { RunBackdrop(imageName: "SEOUL", style: .clear) }
 }
 
 #Preview("일시정지") {
     RunningView(session: .preview(.paused, distanceMeters: 12_910, elapsed: 58 * 60 + 29.42))
-        .background { RunBackdrop(imageName: "Suwon", style: .clear) }
+        .background { RunBackdrop(imageName: "SUWON", style: .clear) }
 }

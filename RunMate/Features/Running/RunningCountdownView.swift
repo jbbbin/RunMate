@@ -31,5 +31,5 @@ struct RunningCountdownView: View {
 
 #Preview {
     RunningCountdownView(endsAt: .now.addingTimeInterval(3))
-        .background { RunBackdrop(imageName: "SeoulRunning", style: .blurred) }
+        .background { RunBackdrop(imageName: "SEOUL", style: .blurred) }
 }

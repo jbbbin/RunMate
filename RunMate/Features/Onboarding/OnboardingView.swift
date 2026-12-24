@@ -268,7 +268,7 @@ private struct OnboardingArtwork: View {
         VStack(alignment: .leading, spacing: 11) {
             cityRow(["OnboardingCityPamukkale", "OnboardingCitySnow", "OnboardingCityAurora"])
                 .offset(x: 18)
-            cityRow(["OnboardingCitySunset", "OnboardingCityJeju", "Suwon"])
+            cityRow(["OnboardingCitySunset", "OnboardingCityJeju", "SUWON"])
                 .offset(x: -43)
         }
         .offset(y: 5)

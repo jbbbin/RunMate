@@ -87,5 +87,5 @@ enum CharacterJumpLayout {
 
 #Preview {
     CheckpointView(placeName: "사하라 사막", onConfirm: {})
-        .background { RunBackdrop(imageName: "SeoulRunning", style: .blurred) }
+        .background { RunBackdrop(imageName: "SEOUL", style: .blurred) }
 }

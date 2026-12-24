@@ -117,5 +117,5 @@ private struct SpeechBubble: Shape {
 
 #Preview("체크포인트 통과") {
     RunningResultView(result: .preview, onClose: {})
-        .background { RunBackdrop(imageName: "SeoulRunning", style: .blurred) }
+        .background { RunBackdrop(imageName: "SEOUL", style: .blurred) }
 }
