@@ -4,6 +4,7 @@
 
 - 열 파일: `RunMate.xcodeproj` (Scheme `RunMate`, iOS 17 이상)
 - 앱 시작 파일: `RunMate/App/RunMateApp.swift`
+- 워치 앱: `RunMateWatch/` (Scheme `RunMateWatch`, watchOS 10 이상. `RunMate`를 빌드하면 iPhone 앱 안에 함께 들어감)
 - 워치와 함께 쓰는 코드: `RunMateShared/`
 - 테스트: `RunMateTests/` (Xcode에서 ⌘U)
 
@@ -21,3 +22,5 @@ Firebase 설정 파일이 없어도 앱은 실행되고, 프로필과 러닝 기
 |---|---|
 | `-RunMateDemoServer` | Firebase 대신 가짜 방 서버 사용. 코드 `394823`은 친구 5명이 있는 방, `666666`은 다 찬 방 |
 | `-hasCompletedOnboarding YES` | 온보딩 건너뛰기 |
+| `-RunMateDemoWorkout` | (워치) 가짜로 빠르게 달리기. 약 12초에 수원 도착 |
+| `-RunMateResetJourney` | (워치) 워치에 쌓인 여정 거리 지우기 |

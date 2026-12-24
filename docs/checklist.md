@@ -52,7 +52,10 @@
 
 ## 5. 워치
 
-- [ ] `feature/watch-app`에 이 작업 합치기, 워치의 임시 거리표를 `JourneyLocation`으로 교체, 워치 Bundle ID를 `com.taewonjin.RunMate.watchkitapp`으로 변경
+- [x] 워치 앱(`feature/watch-app`)을 합치고, 워치의 임시 거리표를 `JourneyLocation`으로 교체, 워치 Bundle ID를 `com.taewonjin.RunMate.watchkitapp`으로 변경
+- [ ] 워치가 핀한 방의 거리를 받기. 지금은 워치가 자기가 잰 거리만 더해서, 배경 도시와 도착 알림이 iPhone과 다를 수 있음
+- [ ] iPhone 없이 워치만으로 달린 기록을 나중에 iPhone으로 보내기. 지금은 워치와 건강 앱에만 남음
+- [ ] 워치 앱을 넣은 버전을 실제 iPhone과 Apple Watch에 설치 (Apple 계정에 워치용 App ID 등록 필요)
 - [ ] 실제 iPhone과 Apple Watch로 GPS·심박·동시 표시 확인
 - [ ] 워치가 재는 러닝 중에 iPhone 앱이 꺼졌을 때 기록이 이어지는지 확인 (기록 복구는 iPhone이 재는 러닝만 지원)
 
