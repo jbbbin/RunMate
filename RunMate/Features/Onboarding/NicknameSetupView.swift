@@ -143,7 +143,7 @@ struct NicknameSetupView: View {
             .padding(.horizontal, 21)
             .padding(.vertical, 12)
             .frame(minHeight: 62)
-            .background {
+            .glassSurface(in: RoundedRectangle(cornerRadius: 20)) {
                 GlassFill(
                     shape: RoundedRectangle(cornerRadius: 20),
                     color: Color(white: 217.0 / 255).opacity(0.2),
@@ -170,7 +170,7 @@ struct NicknameSetupView: View {
                 .padding(.horizontal, 24)
                 .padding(.vertical, 8)
                 .frame(maxWidth: .infinity, minHeight: 51)
-                .background {
+                .glassSurface(in: Capsule(), tint: canStart ? OnboardingPalette.lime : nil, isInteractive: canStart) {
                     if canStart {
                         Capsule().fill(OnboardingPalette.lime)
                     } else {
@@ -198,11 +198,16 @@ struct NicknameSetupView: View {
 /// 기본 스타일은 비활성화된 버튼을 한 번 더 흐리게 만들어서, 디자인의 회색이 그대로 보이도록 따로 둡니다.
 private struct StartButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.opacity(configuration.isPressed ? 0.7 : 1)
+        if #available(iOS 26, *) {
+            // 유리가 누르는 손가락에 스스로 반응합니다.
+            configuration.label
+        } else {
+            configuration.label.opacity(configuration.isPressed ? 0.7 : 1)
+        }
     }
 }
 
-/// 피그마의 유리 효과. 반투명 면의 왼쪽 위는 살짝 어둡고 오른쪽 아래는 살짝 밝습니다.
+/// iOS 25까지 쓰는 유리 모양. 반투명 면의 왼쪽 위는 살짝 어둡고 오른쪽 아래는 살짝 밝습니다.
 private struct GlassFill<S: InsettableShape>: View {
     let shape: S
     let color: Color

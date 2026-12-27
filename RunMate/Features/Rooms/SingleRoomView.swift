@@ -126,7 +126,21 @@ struct SingleRoomView: View {
         }
     }
 
-    private var periodPicker: some View {
+    @ViewBuilder private var periodPicker: some View {
+        if #available(iOS 26, *) {
+            PeriodSegmentedControl(
+                label: "기간", periods: RunPeriod.allCases, selection: $selectedPeriod,
+                style: .init(selectedColor: .white, selectedTextColor: .black,
+                             fontName: "Pretendard-Regular", fontSize: 16)
+            )
+            // 막대만 두면 밝은 배경에서 흰 글자가 묻혀서 뒤를 어둡게 깝니다.
+            .background(.black.opacity(0.7), in: Capsule())
+        } else {
+            drawnPeriodPicker
+        }
+    }
+
+    private var drawnPeriodPicker: some View {
         HStack(spacing: Layout.periodSpacing) {
             ForEach(RunPeriod.allCases) { period in
                 Button {
@@ -298,6 +312,38 @@ private struct RunDistanceChart: View {
     }
 }
 
+/// 날짜 창 위쪽 버튼의 글자. 크기를 라벨 안에 둬야 글자뿐 아니라 버튼 전체가 눌립니다.
+private struct DateSheetButtonLabel: View {
+    let title: String
+
+    var body: some View {
+        if #available(iOS 26, *) {
+            // 유리 버튼이 위아래에 여백을 더해 44pt 안팎이 됩니다.
+            Text(title).padding(.horizontal, 4).frame(minHeight: 32)
+        } else {
+            Text(title).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+        }
+    }
+}
+
+private struct DateSheetButtonStyle: ViewModifier {
+    let isProminent: Bool
+
+    private static let lime = Color(red: 217 / 255, green: 246 / 255, blue: 122 / 255)
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *) {
+            if isProminent {
+                content.foregroundStyle(.black).buttonStyle(.glassProminent).tint(Self.lime)
+            } else {
+                content.foregroundStyle(.white).buttonStyle(.glass)
+            }
+        } else {
+            content.foregroundStyle(isProminent ? Self.lime : .gray)
+        }
+    }
+}
+
 private struct SingleRoomDatePicker: View {
     let period: RunPeriod
     @Binding var date: Date
@@ -326,11 +372,12 @@ private struct SingleRoomDatePicker: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Button("취소", action: onCancel).foregroundStyle(.gray)
+                Button(action: onCancel) { DateSheetButtonLabel(title: "취소") }
+                    .modifier(DateSheetButtonStyle(isProminent: false))
                 Spacer()
                 Text(period.pickerTitle).foregroundStyle(.white)
                 Spacer()
-                Button("완료") {
+                Button {
                     let base = calendar.date(from: DateComponents(year: year, month: month, day: 1)) ?? date
                     switch period {
                     case .daily:
@@ -342,11 +389,13 @@ private struct SingleRoomDatePicker: View {
                     case .yearly: date = calendar.date(from: DateComponents(year: year, month: 1, day: 1)) ?? base
                     }
                     onDone()
+                } label: {
+                    DateSheetButtonLabel(title: "완료")
                 }
-                .foregroundStyle(Color(red: 217 / 255, green: 246 / 255, blue: 122 / 255))
+                .modifier(DateSheetButtonStyle(isProminent: true))
             }
             .font(.custom("Pretendard-Bold", size: 16))
-            .padding(.horizontal, 22).padding(.top, 35)
+            .padding(.horizontal, 16).padding(.top, 22)
 
             HStack(spacing: 0) {
                 wheel(selection: $year, values: Array((2020...max(2026, calendar.component(.year, from: .now))).reversed()), suffix: "년")
@@ -359,7 +408,7 @@ private struct SingleRoomDatePicker: View {
                     wheel(selection: $week, values: Array(1...weeksInMonth), suffix: "주차")
                 }
             }
-            .padding(.top, 18)
+            .padding(.top, 6)
             Spacer(minLength: 0)
         }
         .background(Color(white: 36 / 255))

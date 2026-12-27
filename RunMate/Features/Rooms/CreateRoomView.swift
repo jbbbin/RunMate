@@ -89,9 +89,6 @@ struct CreateRoomView: View {
                 didCopyCode = true
             } label: {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 20)
-                        .fill(Color.white.opacity(0.2))
-
                     Text(inviteCode)
                         .font(.custom("Pretendard-Regular", size: 32))
                         .foregroundStyle(.white)
@@ -104,6 +101,10 @@ struct CreateRoomView: View {
                         .padding(.trailing, 22)
                 }
                 .frame(height: 62)
+                .glassSurface(in: RoundedRectangle(cornerRadius: 20)) {
+                    RoundedRectangle(cornerRadius: 20).fill(.white.opacity(0.2))
+                }
+                .contentShape(RoundedRectangle(cornerRadius: 20))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("초대 코드 \(inviteCode) 복사")
@@ -182,6 +183,7 @@ struct RoomFlowTextField: View {
     @Binding var text: String
     let prompt: String
     let keyboardType: UIKeyboardType
+    @FocusState private var isFocused: Bool
 
     var body: some View {
         TextField("", text: $text, prompt: Text(prompt).foregroundStyle(.white.opacity(0.7)))
@@ -190,13 +192,17 @@ struct RoomFlowTextField: View {
             .keyboardType(keyboardType)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
+            .focused($isFocused)
             .padding(.horizontal, 22)
             .frame(height: 62)
-            .background(Color.white.opacity(0.2), in: RoundedRectangle(cornerRadius: 20))
-            .overlay {
+            .glassSurface(in: RoundedRectangle(cornerRadius: 20)) {
                 RoundedRectangle(cornerRadius: 20)
+                    .fill(.white.opacity(0.2))
                     .strokeBorder(.white.opacity(0.08), lineWidth: 1)
             }
+            // 글자 주변 여백을 눌러도 입력할 수 있게 합니다.
+            .contentShape(Rectangle())
+            .onTapGesture { isFocused = true }
     }
 }
 
@@ -216,10 +222,12 @@ struct RoomFlowPrimaryButton: View {
                 .overlay { if isWorking { ProgressView().tint(.white) } }
                 .frame(maxWidth: .infinity)
                 .frame(height: 51)
-                .background(isEnabled ? Color.white : Color.white.opacity(0.2), in: Capsule())
-                .overlay {
-                    Capsule().strokeBorder(.white.opacity(isEnabled ? 0 : 0.1), lineWidth: 1)
+                .glassSurface(in: Capsule(), tint: isEnabled ? .white.opacity(0.95) : nil, isInteractive: isEnabled) {
+                    Capsule()
+                        .fill(.white.opacity(isEnabled ? 1 : 0.2))
+                        .strokeBorder(.white.opacity(isEnabled ? 0 : 0.1), lineWidth: 1)
                 }
+                .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .disabled(!isEnabled)

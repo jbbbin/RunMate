@@ -38,7 +38,7 @@ struct GroupRoomView: View {
                             .foregroundStyle(.white)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 7)
-                            .background(.white.opacity(0.3), in: Capsule())
+                            .glassSurface(in: Capsule()) { Capsule().fill(.white.opacity(0.3)) }
                             // 보이는 크기는 그대로 두고 누르는 영역만 44pt로 넓힙니다.
                             .frame(minHeight: 44)
                             .contentShape(Rectangle())

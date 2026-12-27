@@ -51,8 +51,12 @@ struct RoomsView: View {
                     Button { showsRoomOptions = true } label: {
                         Image("AddRoomIcon").resizable().frame(width: 40, height: 42)
                             .frame(maxWidth: .infinity, minHeight: 79)
-                            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
-                            .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(.white.opacity(0.2), lineWidth: 1) }
+                            .glassSurface(in: RoundedRectangle(cornerRadius: 16)) {
+                                RoundedRectangle(cornerRadius: 16)
+                                    .fill(.ultraThinMaterial)
+                                    .strokeBorder(.white.opacity(0.2), lineWidth: 1)
+                            }
+                            .contentShape(RoundedRectangle(cornerRadius: 16))
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("새 방 만들기")

@@ -49,7 +49,6 @@ struct RoomRankingView: View {
         injectedRecords = records
         injectedDate = referenceDate
         _selectedPeriod = State(initialValue: initialPeriod)
-        Self.styleSegmentedControl
     }
 
     private var room: JourneyRoom {
@@ -120,11 +119,14 @@ struct RoomRankingView: View {
                     .padding(.horizontal, 19)
 
                     if didFailToLoad {
-                        Button("친구 기록을 불러오지 못했어요. 다시 시도") { retryCount += 1 }
-                            .font(JourneyFont.caption)
-                            .foregroundStyle(.white.opacity(0.75))
-                            .frame(minHeight: 44)
-                            .padding(.top, 12)
+                        Button { retryCount += 1 } label: {
+                            Text("친구 기록을 불러오지 못했어요. 다시 시도")
+                                .font(JourneyFont.caption)
+                                .foregroundStyle(.white.opacity(0.75))
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .padding(.top, 12)
                     }
                 }
                 .padding(.bottom, 32)
@@ -163,23 +165,14 @@ struct RoomRankingView: View {
     private static let periods: [RunPeriod] = [.daily, .weekly, .monthly]
     private static let selectedPeriodColor = Color(red: 0, green: 45 / 255, blue: 233 / 255)
 
-    /// 기본 선택 막대의 색과 글꼴은 SwiftUI로 바꿀 수 없어서 UIKit 쪽에서 한 번만 정합니다. 앱에서 이 막대는 여기에만 씁니다.
-    private static let styleSegmentedControl: Void = {
-        let control = UISegmentedControl.appearance()
-        let font = UIFont(name: "Pretendard-SemiBold", size: 14) ?? .systemFont(ofSize: 14, weight: .semibold)
-        control.selectedSegmentTintColor = UIColor(selectedPeriodColor)
-        for state in [UIControl.State.normal, .selected] {
-            control.setTitleTextAttributes([.font: font, .foregroundColor: UIColor.white], for: state)
-        }
-    }()
-
     /// iOS 26부터는 손가락을 따라 움직이는 유리 표시가 있는 기본 선택 막대를 씁니다.
     @ViewBuilder private var periodSelector: some View {
         if #available(iOS 26, *) {
-            Picker("랭킹 기간", selection: $selectedPeriod) {
-                ForEach(Self.periods) { Text($0.rawValue).tag($0) }
-            }
-            .pickerStyle(.segmented)
+            PeriodSegmentedControl(
+                label: "랭킹 기간", periods: Self.periods, selection: $selectedPeriod,
+                style: .init(selectedColor: UIColor(Self.selectedPeriodColor), selectedTextColor: .white,
+                             fontName: "Pretendard-SemiBold", fontSize: 14)
+            )
         } else {
             drawnPeriodSelector
         }
