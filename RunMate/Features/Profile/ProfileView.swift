@@ -26,7 +26,7 @@ struct ProfileView: View {
 
                 section("앱 설정") {
                     NavigationLink(value: ProfileRoute.notifications) {
-                        row("알림 설정", subtitle: "러닝 소식과 친구 알림을 설정해요", icon: "ProfileBell", size: CGSize(width: 18.79, height: 20.56))
+                        row("알림 설정", subtitle: "마일스톤 달성 알림을 설정해요", icon: "ProfileBell", size: CGSize(width: 18.79, height: 20.56))
                     }
                 }
 

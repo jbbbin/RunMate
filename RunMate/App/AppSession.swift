@@ -123,7 +123,7 @@ final class AppSession {
         rooms.reset()
         profileFile.delete()
         RunSnapshotFile().clear()
-        for key in ProfileNotifications.keys + ["hasCompletedOnboarding"] { UserDefaults.standard.removeObject(forKey: key) }
+        for key in [ProfileNotifications.milestoneKey, "hasCompletedOnboarding"] { UserDefaults.standard.removeObject(forKey: key) }
         userID = nil
         hasFetchedRecords = false
         profile = nil
