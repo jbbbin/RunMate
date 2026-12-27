@@ -98,7 +98,8 @@ struct RoomSettingsView: View {
                     Button("네", role: .destructive) { leaveRoom() }
                     Button("취소", role: .cancel) {}
                 }
-                .tint(Color(red: 0, green: 45 / 255, blue: 233 / 255))
+                // 색을 정하면 파란 "아니요" 버튼의 글자까지 물들어 묻히므로, 알림창은 시스템 색을 그대로 씁니다.
+                .tint(nil)
             }
         }
         // 키보드가 나타나도 하단 버튼은 기존 화면 위치에 남아 키보드 뒤로 가립니다.
