@@ -66,6 +66,7 @@ struct WatchJourneyTests {
         ))
 
         // 새 방을 만들면 그 방이 핀되고, 핀을 되돌리면 개인 방의 거리가 다시 갑니다.
+        rooms.giveSharingConsent()
         let groupID = try await rooms.createGroup(name: "시시비비").id
         await channel.waitUntilSent(3)
         #expect(channel.sent.last?.roomID == groupID)
@@ -84,6 +85,7 @@ struct WatchJourneyTests {
     }
 
     @Test func 워치만으로_달린_기록이_나중에_와도_달릴_때의_방에_더해진다() async throws {
+        rooms.giveSharingConsent()
         let groupID = try await rooms.createGroup(name: "시시비비").id
         let run = watchRun(5_000, endedAgo: 7_200, roomIDs: [personal, groupID, "그사이 나간 방"])
         let laterID = try await rooms.createGroup(name: "나중 방").id

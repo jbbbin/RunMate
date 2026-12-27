@@ -16,6 +16,7 @@ final class RunCoordinator {
     /// 러닝의 시작·끝을 기록하는 곳. 미리보기에서는 아무 일도 하지 않습니다.
     @ObservationIgnored var records: RunRecordSyncing = NoRunRecordSync()
     @ObservationIgnored private var onCheckpointReached: ((String, UUID) -> Void)?
+    @ObservationIgnored private var beforeCountdown: (@MainActor () async -> Void)?
 
     @ObservationIgnored private let link: WatchRunLinking
     @ObservationIgnored private let makeTracker: @MainActor () -> RunDistanceTracking
@@ -62,6 +63,7 @@ final class RunCoordinator {
     func start(journey: RunJourney) {
         guard activeRun == nil else { return }
         let run = makeRun(journey: journey)
+        run.beforeCountdown = beforeCountdown
         activeRun = run
         Task { await run.begin() }
     }
@@ -191,6 +193,7 @@ extension RunCoordinator {
         coordinator.onCheckpointReached = { name, runID in
             Task { await ProfileNotifications.postMilestone(name, runID: runID) }
         }
+        coordinator.beforeCountdown = { await ProfileNotifications.requestMilestonePermission() }
         coordinator.restoreInterruptedRun()
         return coordinator
     }

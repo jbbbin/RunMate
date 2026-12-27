@@ -197,7 +197,7 @@ struct ProfileEditView: View {
             loadProfile()
             saveToastID = UUID()
         } catch {
-            errorMessage = "프로필을 저장하지 못했어요. 다시 시도해 주세요."
+            errorMessage = (error as? AppError)?.localizedDescription ?? "프로필을 저장하지 못했어요. 다시 시도해 주세요."
         }
     }
 }

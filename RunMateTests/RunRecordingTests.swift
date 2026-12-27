@@ -82,6 +82,7 @@ struct RunRecordingTests {
     @Test func 한_번_달리면_참여한_모든_방에_더해진다() async throws {
         let store = RunRecordStore(url: recordsURL)
         let rooms = makeRooms()
+        rooms.giveSharingConsent()
         let groupID = try await rooms.createGroup(name: "시시비비").id
         store.add(result(meters: 6_000), id: UUID(), roomIDs: rooms.rooms.map(\.id))
         store.add(result(meters: 5_000), id: UUID(), roomIDs: rooms.rooms.map(\.id))

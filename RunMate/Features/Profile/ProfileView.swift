@@ -4,6 +4,8 @@ enum ProfileRoute: Hashable {
     case settings
     case edit
     case notifications
+    case sharingConsent
+    case deleteAccount
     case privacyPolicy
     case termsOfService
 }
@@ -16,15 +18,23 @@ struct ProfileView: View {
                     NavigationLink(value: ProfileRoute.edit) {
                         row("프로필 설정", subtitle: "내 정보를 관리해요", icon: "ProfilePerson", size: CGSize(width: 27, height: 26))
                     }
+                    NavigationLink(value: ProfileRoute.deleteAccount) {
+                        row("계정 삭제", subtitle: "계정과 모든 기록을 지워요", symbol: "trash")
+                    }
+                    .accessibilityIdentifier("profile.deleteAccount.open")
                 }
 
                 section("앱 설정") {
                     NavigationLink(value: ProfileRoute.notifications) {
-                        row("알림 설정", subtitle: "러닝 소식과 친구 알림을 설정해요", icon: "ProfileBell", size: CGSize(width: 18.79, height: 20.56))
+                        row("알림 설정", subtitle: "마일스톤 달성 알림을 설정해요", icon: "ProfileBell", size: CGSize(width: 18.79, height: 20.56))
                     }
                 }
 
                 section("서비스 정보") {
+                    NavigationLink(value: ProfileRoute.sharingConsent) {
+                        row("기록 공유 동의", subtitle: "친구에게 보이는 정보를 확인해요", symbol: "person.2")
+                    }
+                    .accessibilityIdentifier("profile.sharingConsent.open")
                     NavigationLink(value: ProfileRoute.privacyPolicy) {
                         row("개인정보 처리방침", subtitle: "개인정보 처리 기준을 확인해요", icon: "ProfileShield", size: CGSize(width: 16.34, height: 19.72))
                     }
@@ -50,10 +60,20 @@ struct ProfileView: View {
     }
 
     private func row(_ title: String, subtitle: String, icon: String, size: CGSize) -> some View {
+        row(title, subtitle: subtitle) {
+            Image(icon).resizable().frame(width: size.width, height: size.height)
+        }
+    }
+
+    private func row(_ title: String, subtitle: String, symbol: String) -> some View {
+        row(title, subtitle: subtitle) {
+            Image(systemName: symbol).font(.system(size: 19, weight: .medium))
+        }
+    }
+
+    private func row<Icon: View>(_ title: String, subtitle: String, @ViewBuilder icon: () -> Icon) -> some View {
         HStack(spacing: 14) {
-            Image(icon)
-                .resizable()
-                .frame(width: size.width, height: size.height)
+            icon()
                 .frame(width: 55, height: 55)
                 .background(Color(white: 229.0 / 255), in: Circle())
                 .accessibilityHidden(true)
@@ -86,16 +106,17 @@ enum ProfileStyle {
 }
 
 extension View {
-    @ViewBuilder
     func profileScreen(_ title: String) -> some View {
-        let screen = self
+        self
             .background(ProfileStyle.background.ignoresSafeArea())
             .foregroundStyle(.black)
             .tint(.black)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.visible, for: .navigationBar)
-            .toolbarBackground(.hidden, for: .navigationBar)
+            // 스크롤한 글이 제목과 겹쳐 보이지 않게, 제목 뒤를 화면과 같은 색으로 가립니다.
+            .toolbarBackground(ProfileStyle.background, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .lightScreen()
             .toolbar {
                 ToolbarItem(placement: .principal) {
@@ -104,12 +125,6 @@ extension View {
                         .accessibilityAddTraits(.isHeader)
                 }
             }
-
-        if #available(iOS 26.0, *) {
-            screen.scrollEdgeEffectHidden(for: .top)
-        } else {
-            screen
-        }
     }
 
     func profileCard() -> some View {

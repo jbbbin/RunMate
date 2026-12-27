@@ -3,8 +3,6 @@ import UIKit
 import UserNotifications
 
 struct NotificationSettingsView: View {
-    @AppStorage(ProfileNotifications.roomJoinKey) private var roomJoin = true
-    @AppStorage(ProfileNotifications.runningActivityKey) private var runningActivity = false
     @AppStorage(ProfileNotifications.milestoneKey) private var milestone = true
     @Environment(\.openURL) private var openURL
     @State private var showsPermissionAlert = false
@@ -16,8 +14,6 @@ struct NotificationSettingsView: View {
                     .font(ProfileStyle.sectionTitle)
                     .accessibilityAddTraits(.isHeader)
 
-                row("방 참여 알림", "방에 새로운 사람이 참여했을 때 알림이 가요", isOn: $roomJoin)
-                row("러닝 활동 알림", "같은 방의 친구가 러닝을 시작하거나 완료했을 때 알림이 가요", isOn: $runningActivity)
                 row("마일스톤 달성 알림", "마일스톤을 달성했을 때 알림이 가요", isOn: $milestone)
             }
             .padding(.horizontal, 20)
@@ -25,7 +21,7 @@ struct NotificationSettingsView: View {
         }
         .profileScreen("알림 설정")
         .task {
-            if roomJoin || runningActivity || milestone {
+            if milestone {
                 _ = await ProfileNotifications.requestPermission()
             }
         }
@@ -62,8 +58,6 @@ struct NotificationSettingsView: View {
 }
 
 enum ProfileNotifications {
-    static let roomJoinKey = "notifications.roomJoin"
-    static let runningActivityKey = "notifications.runningActivity"
     static let milestoneKey = "notifications.milestone"
 
     static func requestPermission() async -> Bool {
@@ -79,15 +73,23 @@ enum ProfileNotifications {
         }
     }
 
+    /// 첫 러닝을 시작할 때 알림을 허용할지 묻습니다. 이미 골랐거나 마일스톤 알림을 꺼 두었으면 묻지 않습니다.
+    static func requestMilestonePermission() async {
+        guard isMilestoneOn else { return }
+        _ = await requestPermission()
+    }
+
+    private static var isMilestoneOn: Bool { UserDefaults.standard.object(forKey: milestoneKey) as? Bool ?? true }
+
     @MainActor
     static func postMilestone(_ checkpoint: String, runID: UUID) async {
-        guard UserDefaults.standard.object(forKey: milestoneKey) as? Bool ?? true,
+        guard isMilestoneOn,
               UIApplication.shared.applicationState != .active else { return }
 
         let center = UNUserNotificationCenter.current()
         let status = await center.notificationSettings().authorizationStatus
         guard status == .authorized || status == .provisional || status == .ephemeral,
-              UserDefaults.standard.object(forKey: milestoneKey) as? Bool ?? true,
+              isMilestoneOn,
               UIApplication.shared.applicationState != .active else { return }
 
         let content = UNMutableNotificationContent()

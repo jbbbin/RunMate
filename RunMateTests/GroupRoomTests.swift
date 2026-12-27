@@ -22,6 +22,7 @@ struct GroupRoomTests {
             service = DemoRoomService(server: server, userID: "uid-\(nickname)")
             rooms = RoomStore(defaults: defaults, service: service)
             rooms.updateSelf(nickname: nickname, entries: [])
+            rooms.giveSharingConsent()
         }
 
         var group: JourneyRoom? { rooms.rooms.first { $0.kind == .group } }

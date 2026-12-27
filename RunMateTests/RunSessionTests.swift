@@ -94,6 +94,24 @@ struct RunSessionTests {
         )
     }
 
+    @Test func 알림_허용을_고른_뒤에_카운트다운을_시작한다() async {
+        let run = RunSession(journey: journey, tracker: tracker, link: NoWatchRunLink(), timing: .init(countdown: 0))
+        var phases: [RunSession.Phase] = []
+        run.beforeCountdown = { phases.append(run.phase) }
+        await run.begin()
+        #expect(phases == [.preparing])
+        await wait { run.isActive }
+        #expect(run.isActive)
+
+        // 거리를 잴 수 없어 달리지 못할 때는 묻지 않습니다.
+        tracker.canMeasure = false
+        let failed = RunSession(journey: journey, tracker: tracker, link: NoWatchRunLink(), timing: .init(countdown: 0))
+        failed.beforeCountdown = { phases.append(failed.phase) }
+        await failed.begin()
+        #expect(failed.failure == .cannotMeasure)
+        #expect(phases.count == 1)
+    }
+
     @Test func 한_번에_체크포인트를_두_곳_지나도_모두_알린다() async throws {
         let run = RunSession(journey: journey, tracker: tracker, link: NoWatchRunLink(), timing: .init(countdown: 0))
         var reached: [String] = []

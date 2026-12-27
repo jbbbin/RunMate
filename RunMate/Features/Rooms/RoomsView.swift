@@ -9,6 +9,7 @@ struct RoomsView: View {
     @State private var showsGroup = false
     /// 안내 창에서 고른 다음 화면. 창이 닫히는 도중에 열면 상단 바 유리가 밝은 모양으로 굳어, 다 닫힌 뒤에 엽니다.
     @State private var openNext: (() -> Void)?
+    @State private var showsConsent = false
 
     var body: some View {
         NavigationStack {
@@ -84,8 +85,11 @@ struct RoomsView: View {
             }
         }
         .sheet(isPresented: $showsRoomOptions) {
-            openNext?()
-            openNext = nil
+            if openNext != nil, !rooms.hasSharingConsent {
+                showsConsent = true
+            } else {
+                goNext()
+            }
         } content: {
             RoomAddOptionsSheet(
                 onCreateRoom: { openNext = { showsCreateRoom = true } },
@@ -95,6 +99,13 @@ struct RoomsView: View {
             .presentationDragIndicator(.visible)
             .modifier(RoomOptionsSheetBackground())
         }
+        .sheet(isPresented: $showsConsent, onDismiss: goNext) { SharingConsentSheet() }
+    }
+
+    /// 고른 화면을 엽니다. 기록 공유에 동의하지 않았으면 열지 않습니다.
+    private func goNext() {
+        if rooms.hasSharingConsent { openNext?() }
+        openNext = nil
     }
 }
 

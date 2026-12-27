@@ -129,6 +129,10 @@ final class FirestoreRoomService: RoomServicing {
             ], forDocument: Refs.room(roomID))
             var fields = restingFields
             fields["leftAt"] = FieldValue.serverTimestamp()
+            // 여정이 뒤로 가지 않게 거리만 남기고, 누가 언제 달렸는지는 지웁니다.
+            fields["nickname"] = RemoteMember.formerNickname
+            fields["lastRunMeters"] = FieldValue.delete()
+            fields["lastRunAt"] = FieldValue.delete()
             transaction.updateData(fields, forDocument: Refs.member(userID, in: roomID))
         }
     }
@@ -270,6 +274,38 @@ final class FirestoreRoomService: RoomServicing {
                 .whereField("finishedAt", isLessThan: Timestamp(date: interval.end))
                 .getDocuments()
             return try snapshot.documents.map { try $0.data(as: RoomRunDocument.self).record(id: $0.documentID) }
+        }
+    }
+
+    // MARK: - 신고, 계정 삭제
+
+    func report(_ report: RoomReport) async throws {
+        try await Self.send(report, from: try await signIn())
+    }
+
+    nonisolated private static func send(_ report: RoomReport, from userID: String) async throws {
+        try await transaction { transaction in
+            var fields: [String: Any] = [
+                "reporterID": userID, "roomID": report.roomID, "name": report.name,
+                "reason": report.reason.rawValue, "createdAt": FieldValue.serverTimestamp()
+            ]
+            if let memberID = report.memberID { fields["memberID"] = memberID }
+            transaction.setData(fields, forDocument: Firestore.firestore().collection("reports").document())
+        }
+    }
+
+    func eraseMe(runs: [RunRecord]) async throws {
+        // 로그인한 적이 없으면 서버에 지울 것도 없습니다.
+        guard let userID = auth.currentUserID else { return }
+        stopObserving()
+        try await Self.translatingErrors {
+            let rooms = try await Refs.rooms.whereField("memberIDs", arrayContains: userID).getDocuments(source: .server)
+            for room in rooms.documents { try await Self.leave(roomID: room.documentID, userID: userID) }
+            try await Firestore.delete(runs.flatMap { run in
+                run.roomIDs.filter { $0 != RoomStore.personalRoomID }.compactMap { roomID in
+                    run.id.map { Refs.records(of: roomID).document($0) }
+                }
+            })
         }
     }
 
