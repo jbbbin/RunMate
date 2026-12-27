@@ -9,8 +9,8 @@ protocol RunDistanceTracking: AnyObject {
     var onDistance: ((Double) -> Void)? { get set }
     /// 권한을 확인하고, 필요하면 사용자에게 묻습니다. 잴 수 있으면 `true`.
     func prepare() async -> Bool
-    /// 0m부터 재기 시작합니다.
-    func start()
+    /// `meters`부터 이어서 재기 시작합니다. 새 러닝이면 0입니다.
+    func start(from meters: Double)
     func pause()
     func resume()
     func stop()
@@ -32,8 +32,8 @@ final class SimulatedRunTracker: RunDistanceTracking {
 
     func prepare() async -> Bool { true }
 
-    func start() {
-        distanceMeters = 0
+    func start(from meters: Double) {
+        distanceMeters = meters
         resume()
     }
 

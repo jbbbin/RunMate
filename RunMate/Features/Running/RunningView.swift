@@ -44,7 +44,7 @@ struct RunningView: View {
                 .accessibilityLabel("다음 체크포인트까지의 진행률")
                 .accessibilityValue("\(Int(session.journeyProgress * 100))퍼센트")
 
-            Text(session.journey.placeName)
+            Text(session.place.name)
                 .font(RunFont.bold(27.8, relativeTo: .title))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
@@ -142,10 +142,10 @@ struct RunProgressBar: View {
 
 #Preview("달리는 중") {
     RunningView(session: .preview(.running))
-        .background { RunBackdrop(imageName: "SeoulRunning", style: .clear) }
+        .background { RunBackdrop(imageName: "SEOUL", style: .clear) }
 }
 
 #Preview("일시정지") {
     RunningView(session: .preview(.paused, distanceMeters: 12_910, elapsed: 58 * 60 + 29.42))
-        .background { RunBackdrop(imageName: "Suwon", style: .clear) }
+        .background { RunBackdrop(imageName: "SUWON", style: .clear) }
 }

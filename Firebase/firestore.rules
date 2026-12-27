@@ -16,8 +16,6 @@ service cloud.firestore {
         && request.resource.data.nickname is string
         && request.resource.data.nickname.size() > 0
         && request.resource.data.nickname.size() <= 40
-        && request.resource.data.totalDistanceMeters is number
-        && request.resource.data.totalDistanceMeters >= 0
         && request.resource.data.createdAt is timestamp;
 
       match /runRecords/{recordID} {
@@ -30,10 +28,136 @@ service cloud.firestore {
           && request.resource.data.durationSeconds > 0
           && request.resource.data.startedAt is timestamp
           && request.resource.data.finishedAt is timestamp
-          && request.resource.data.finishedAt >= request.resource.data.startedAt;
+          && request.resource.data.finishedAt >= request.resource.data.startedAt
+          && request.resource.data.roomIDs is list;
       }
     }
 
-    // 여정 방은 현재 로컬 미리보기입니다. 서버 연결 시 정원/참가/핀 Rules를 추가합니다.
+    // 친구 방. 구조와 동작은 docs/data-model.md, 앱 코드는 FirestoreRoomService.swift에 있습니다.
+    // "After"가 붙은 함수는 함께 묶어 보낸 요청이 모두 저장된 뒤의 모습을 봅니다.
+
+    function roomPath(roomID) {
+      return /databases/$(database)/documents/rooms/$(roomID);
+    }
+
+    function codePath(code) {
+      return /databases/$(database)/documents/inviteCodes/$(code);
+    }
+
+    function isMember(roomID) {
+      return signedIn() && request.auth.uid in get(roomPath(roomID)).data.memberIDs;
+    }
+
+    function isMemberAfter(roomID) {
+      return signedIn() && request.auth.uid in getAfter(roomPath(roomID)).data.memberIDs;
+    }
+
+    // 초대 코드 → 방. 코드를 아는 사람만 하나씩 조회할 수 있고 목록은 볼 수 없습니다.
+    match /inviteCodes/{code} {
+      allow get: if signedIn();
+      allow create: if signedIn()
+        && code.matches('^[0-9]{6}$')
+        && request.resource.data.keys().hasOnly(['roomID'])
+        && request.resource.data.roomID is string
+        && !exists(roomPath(request.resource.data.roomID))
+        && getAfter(roomPath(request.resource.data.roomID)).data.inviteCode == code
+        && getAfter(roomPath(request.resource.data.roomID)).data.ownerID == request.auth.uid;
+      // 마지막 멤버가 나가면서 방과 함께 지울 때만 허용합니다.
+      allow delete: if isMember(resource.data.roomID)
+        && !existsAfter(roomPath(resource.data.roomID));
+    }
+
+    match /rooms/{roomID} {
+      function uid() {
+        return request.auth.uid;
+      }
+
+      function validName(name) {
+        // 앱은 12자까지 받습니다. 이모지 하나가 여러 글자로 세어질 수 있어 넉넉하게 둡니다.
+        return name is string && name.size() > 0 && name.size() <= 100;
+      }
+
+      function changesOnly(fields) {
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
+      }
+
+      function renames() {
+        return uid() in resource.data.memberIDs
+          && changesOnly(['name'])
+          && validName(request.resource.data.name);
+      }
+
+      // 자기 자신만 맨 뒤에 넣을 수 있고 6명까지입니다.
+      function joins() {
+        return !(uid() in resource.data.memberIDs)
+          && changesOnly(['memberIDs'])
+          && request.resource.data.memberIDs == resource.data.memberIDs.concat([uid()])
+          && request.resource.data.memberIDs.size() <= 6
+          && existsAfter(/databases/$(database)/documents/rooms/$(roomID)/members/$(uid()));
+      }
+
+      // 자기 자신만 뺄 수 있습니다. 방장이 나가면 남은 사람 중 가장 먼저 들어온 사람이 방장이 됩니다.
+      function leaves() {
+        return uid() in resource.data.memberIDs
+          && changesOnly(['memberIDs', 'ownerID'])
+          && request.resource.data.memberIDs == resource.data.memberIDs.removeAll([uid()])
+          && request.resource.data.memberIDs.size() > 0
+          && request.resource.data.ownerID ==
+            (resource.data.ownerID == uid() ? request.resource.data.memberIDs[0] : resource.data.ownerID);
+      }
+
+      allow read: if signedIn() && uid() in resource.data.memberIDs;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['name', 'ownerID', 'inviteCode', 'memberIDs', 'createdAt'])
+        && validName(request.resource.data.name)
+        && request.resource.data.ownerID == uid()
+        && request.resource.data.memberIDs == [uid()]
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.inviteCode is string
+        && getAfter(codePath(request.resource.data.inviteCode)).data.roomID == roomID;
+      allow update: if signedIn() && (renames() || joins() || leaves());
+      allow delete: if signedIn()
+        && resource.data.memberIDs == [uid()]
+        && !existsAfter(codePath(resource.data.inviteCode));
+
+      match /members/{userID} {
+        function validMember() {
+          let data = request.resource.data;
+          return data.keys().hasOnly([
+              'nickname', 'distanceMeters', 'lastRunMeters', 'lastRunAt', 'isRunning',
+              'runningStartedAt', 'currentRunMeters', 'updatedAt', 'joinedAt', 'leftAt'
+            ])
+            && data.nickname is string && data.nickname.size() > 0 && data.nickname.size() <= 40
+            && data.distanceMeters is number && data.distanceMeters >= 0
+            && data.isRunning is bool;
+        }
+
+        // 초대 코드로 들어오기 전에 "이미 참여했는지" 확인하려고 자기 문서는 언제나 읽을 수 있습니다.
+        allow get: if ownsUser(userID) || isMember(roomID);
+        allow list: if isMember(roomID);
+        allow create: if ownsUser(userID) && isMemberAfter(roomID) && validMember()
+          && request.resource.data.distanceMeters == 0;
+        // 들어올 때는 저장한 뒤에, 나갈 때는 저장하기 전에 멤버입니다. 여정이 뒤로 가지 않게 거리는 줄일 수 없습니다.
+        allow update: if ownsUser(userID) && validMember()
+          && (isMember(roomID) || isMemberAfter(roomID))
+          && request.resource.data.distanceMeters >= resource.data.distanceMeters;
+        allow delete: if ownsUser(userID) && isMember(roomID) && !existsAfter(roomPath(roomID));
+      }
+
+      // 끝난 러닝의 사본. 만들기만 되고 고치거나 지울 수 없어서 거리가 두 번 더해지지 않습니다.
+      match /records/{runID} {
+        allow read: if isMember(roomID);
+        allow create: if isMember(roomID)
+          && request.resource.data.keys().hasOnly(['userID', 'distanceMeters', 'durationSeconds', 'startedAt', 'finishedAt'])
+          && request.resource.data.userID == request.auth.uid
+          && request.resource.data.distanceMeters is number
+          && request.resource.data.distanceMeters > 0
+          && request.resource.data.durationSeconds is int
+          && request.resource.data.durationSeconds > 0
+          && request.resource.data.startedAt is timestamp
+          && request.resource.data.finishedAt is timestamp
+          && request.resource.data.finishedAt >= request.resource.data.startedAt;
+      }
+    }
   }
 }

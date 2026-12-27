@@ -13,7 +13,7 @@ import Observation
 final class RunCoordinator {
     fileprivate(set) var activeRun: RunSession?
 
-    /// 러닝의 시작·끝을 서버에 알리는 자리. 서버 작업이 끝나면 실제 구현으로 바꿉니다.
+    /// 러닝의 시작·끝을 기록하는 곳. 미리보기에서는 아무 일도 하지 않습니다.
     @ObservationIgnored var records: RunRecordSyncing = NoRunRecordSync()
     @ObservationIgnored private var onCheckpointReached: ((String, UUID) -> Void)?
 
@@ -21,18 +21,33 @@ final class RunCoordinator {
     @ObservationIgnored private let makeTracker: @MainActor () -> RunDistanceTracking
     @ObservationIgnored private let currentJourney: @MainActor () -> RunJourney?
     @ObservationIgnored private let timing: RunSession.Timing
+    @ObservationIgnored private let progressInterval: Duration
+    @ObservationIgnored private var progressTask: Task<Void, Never>?
+    /// 앱이 꺼질 때를 대비해 달리는 중인 러닝을 저장하는 곳. `nil`이면 저장하지 않습니다.
+    @ObservationIgnored private let snapshotFile: RunSnapshotFile?
+    @ObservationIgnored private let snapshotInterval: Duration
+    @ObservationIgnored private var snapshotTask: Task<Void, Never>?
 
     /// - Parameters:
     ///   - link: 워치와의 연결.
     ///   - makeTracker: iPhone이 직접 잴 때 쓸 측정기를 만드는 방법.
     ///   - currentJourney: 워치에서 먼저 시작했을 때 어떤 여정으로 달리는지(지금 핀한 방).
     ///   - timing: 카운트다운·대기 시간. 테스트에서만 바꿉니다.
+    ///   - progressInterval: 친구들에게 지금 거리를 알리는 간격. 짧을수록 서버 사용량이 늘어납니다.
+    ///   - snapshotFile: 달리는 중인 러닝을 저장할 파일.
+    ///   - snapshotInterval: 저장하는 간격. 앱이 갑자기 꺼지면 최대 이만큼을 잃습니다.
     init(
         link: WatchRunLinking,
         makeTracker: @escaping @MainActor () -> RunDistanceTracking,
         currentJourney: @escaping @MainActor () -> RunJourney?,
-        timing: RunSession.Timing = RunSession.Timing()
+        timing: RunSession.Timing = RunSession.Timing(),
+        progressInterval: Duration = .seconds(30),
+        snapshotFile: RunSnapshotFile? = nil,
+        snapshotInterval: Duration = .seconds(5)
     ) {
+        self.snapshotFile = snapshotFile
+        self.snapshotInterval = snapshotInterval
+        self.progressInterval = progressInterval
         self.link = link
         self.timing = timing
         self.makeTracker = makeTracker
@@ -53,23 +68,87 @@ final class RunCoordinator {
 
     /// 결과 화면을 닫거나, 시작에 실패해 돌아갈 때.
     func close() {
-        activeRun?.cancel()
+        guard let run = activeRun else { return }
+        run.cancel()
         activeRun = nil
+        guard !run.isFinished else { return }
+        records.runDidCancel()
+        // 되살렸지만 아직 고르지 않은 러닝은 다음에 다시 물어볼 수 있게 남겨 둡니다.
+        if run.interruptedAt == nil { snapshotFile?.clear() }
+    }
+
+    /// 지난번에 달리다 앱이 꺼졌으면 그 러닝을 멈춘 상태로 되살려 화면에 띄웁니다. 앱이 켜질 때 한 번 부릅니다.
+    func restoreInterruptedRun() {
+        guard activeRun == nil, let snapshot = snapshotFile?.load() else { return }
+        guard snapshot.distanceMeters > 0 else {
+            snapshotFile?.clear()
+            return
+        }
+        let run = RunSession(restoring: snapshot, tracker: makeTracker(), link: link, timing: timing)
+        run.onContinue = { [weak self, weak run] in
+            guard let self, let run else { return }
+            // 친구들에게는 이어 달리기로 한 때부터 다시 "달리는 중"으로 보입니다.
+            self.records.runDidStart(at: run.startedAt ?? .now)
+            self.records.runDidUpdate(distanceMeters: run.distanceMeters)
+        }
+        follow(run)
+        activeRun = run
     }
 
     private func makeRun(journey: RunJourney) -> RunSession {
         let run = RunSession(journey: journey, tracker: makeTracker(), link: link, timing: timing)
+        records.runDidStart(at: .now)
+        follow(run)
+        return run
+    }
+
+    /// 러닝에서 일어나는 일을 기록과 알림으로 이어 줍니다.
+    private func follow(_ run: RunSession) {
         let runID = run.id
         run.onCheckpointReached = { [weak self] name in self?.onCheckpointReached?(name, runID) }
         run.onFinish = { [weak self] result in
-            self?.records.runDidFinish(result, journey: journey)
+            self?.records.runDidFinish(result, id: runID)
+            // 기록을 저장한 뒤에 지워야 그 사이에 앱이 꺼져도 러닝이 남습니다.
+            self?.snapshotFile?.clear()
         }
         run.onCancel = { [weak self, weak run] in
             guard let self, self.activeRun === run else { return }
             self.close()
         }
-        records.runDidStart(journey: journey)
-        return run
+        reportProgress(of: run)
+        saveSnapshots(of: run)
+    }
+
+    /// 달리는 동안 짧은 간격으로 지금까지의 러닝을 저장합니다.
+    private func saveSnapshots(of run: RunSession) {
+        snapshotTask?.cancel()
+        guard let snapshotFile else { return }
+        snapshotTask = Task { [weak self, weak run] in
+            while true {
+                try? await Task.sleep(for: self?.snapshotInterval ?? .zero)
+                guard !Task.isCancelled, let self, let run, self.activeRun === run, !run.isFinished else { return }
+                if let snapshot = run.snapshot(at: .now) { snapshotFile.save(snapshot) }
+            }
+        }
+    }
+
+    /// 친구들이 지금 거리를 볼 수 있게 달리는 동안 주기적으로 알립니다.
+    private func reportProgress(of run: RunSession) {
+        progressTask?.cancel()
+        progressTask = Task { [weak self, weak run] in
+            while true {
+                try? await Task.sleep(for: self?.progressInterval ?? .zero)
+                guard !Task.isCancelled, let self, let run, self.activeRun === run, !run.isFinished else { return }
+                self.records.runDidUpdate(distanceMeters: run.distanceMeters)
+            }
+        }
+    }
+
+    /// 워치가 끝낸 러닝을 받았을 때. iPhone 없이 달렸다면 한참 뒤에 올 수도 있습니다.
+    func receiveFinishedRun(_ summary: RunSummary) {
+        // 함께 달리다 연결이 끊겨 아직 끝난 줄 모르는 러닝이면, 먼저 최종 값으로 끝냅니다.
+        activeRun?.finish(with: summary)
+        records.watchRunDidArrive(summary)
     }
 
     private func receive(_ status: RunLinkStatus) {
@@ -79,9 +158,11 @@ final class RunCoordinator {
         }
         // iPhone이 직접 재는 러닝이 진행 중이면, 뒤늦게 온 워치 소식은 따르지 않습니다.
         // (이 경우 워치는 자기 러닝을 따로 기록하고 있으므로 워치에서 직접 끝내야 합니다.)
-        if let run = activeRun, !run.isFinished { return }
+        // 다만 되살려 놓고 아직 고르지 않은 러닝이면, 끊긴 데까지 저장하고 워치의 새 러닝을 따릅니다.
+        if let run = activeRun, !run.isFinished, run.interruptedAt == nil { return }
         // 워치에서 새 러닝이 시작됐습니다. 이미 끝난 러닝의 마지막 메시지라면 무시합니다.
         guard status.phase != .ended else { return }
+        activeRun?.finishInterruptedRun()
         activeRun?.cancel()
         let run = makeRun(journey: currentJourney() ?? .unpinned)
         activeRun = run
@@ -91,19 +172,26 @@ final class RunCoordinator {
 
 extension RunCoordinator {
     /// 실제 앱에서 쓰는 구성. 핀한 방의 여정으로 달립니다.
-    static func live(rooms: RoomStore) -> RunCoordinator {
+    static func live(rooms: RoomStore, records: RunRecordSyncing) -> RunCoordinator {
         let currentJourney: @MainActor () -> RunJourney? = { rooms.pinnedRoom.map(RunJourney.init(room:)) }
         #if DEBUG
-        if let debug = RunDebugLaunch.coordinator(currentJourney: currentJourney) { return debug }
+        if let debug = RunDebugLaunch.coordinator(currentJourney: currentJourney) {
+            debug.records = records
+            debug.restoreInterruptedRun()
+            return debug
+        }
         #endif
         let coordinator = RunCoordinator(
             link: HealthKitWatchRunLink(),
             makeTracker: { LocationRunTracker() },
-            currentJourney: currentJourney
+            currentJourney: currentJourney,
+            snapshotFile: RunSnapshotFile()
         )
+        coordinator.records = records
         coordinator.onCheckpointReached = { name, runID in
             Task { await ProfileNotifications.postMilestone(name, runID: runID) }
         }
+        coordinator.restoreInterruptedRun()
         return coordinator
     }
 }
@@ -119,21 +207,26 @@ extension RunCoordinator {
     }
 }
 
-/// 러닝의 시작과 끝을 서버에 알리는 자리입니다.
-///
-/// 서버 데이터 구조가 아직 정해지지 않아 지금은 아무 일도 하지 않는 구현(`NoRunRecordSync`)을 씁니다.
-/// 정해지면 이 프로토콜을 구현해 `RunCoordinator.records`에 넣으면 됩니다. 예상되는 일:
-/// - 시작: 방 멤버에게 "달리는 중"으로 보이게 하기 (`RoomMember.isRunning`)
-/// - 끝: 러닝 기록 저장(`RunResult.record(userID:)` → `FirestoreService.saveRunRecord`), 방의 누적 거리 반영
+/// 러닝의 시작과 끝을 받아 기록하는 자리입니다. 실제 구현은 `RunRecorder`입니다.
 @MainActor
 protocol RunRecordSyncing {
-    func runDidStart(journey: RunJourney)
-    func runDidFinish(_ result: RunResult, journey: RunJourney)
+    func runDidStart(at date: Date)
+    /// 달리는 동안 일정한 간격으로 부릅니다.
+    func runDidUpdate(distanceMeters: Double)
+    /// - Parameter id: 러닝 한 번의 번호. 같은 러닝을 두 번 저장하지 않게 합니다.
+    func runDidFinish(_ result: RunResult, id: UUID)
+    /// 워치가 끝낸 러닝을 보내 왔을 때. 함께 달려서 이미 기록한 러닝도 옵니다.
+    func watchRunDidArrive(_ run: RunSummary)
+    /// 결과 없이 그만뒀을 때(카운트다운 중 취소, 권한 없음 등).
+    func runDidCancel()
 }
 
 struct NoRunRecordSync: RunRecordSyncing {
-    func runDidStart(journey: RunJourney) {}
-    func runDidFinish(_ result: RunResult, journey: RunJourney) {}
+    func runDidStart(at date: Date) {}
+    func runDidUpdate(distanceMeters: Double) {}
+    func runDidFinish(_ result: RunResult, id: UUID) {}
+    func watchRunDidArrive(_ run: RunSummary) {}
+    func runDidCancel() {}
 }
 
 #if DEBUG
@@ -160,7 +253,8 @@ enum RunDebugLaunch {
             coordinator = RunCoordinator(
                 link: NoWatchRunLink(),
                 makeTracker: { SimulatedRunTracker(metersPerSecond: 2.8 * speed) },
-                currentJourney: currentJourney
+                currentJourney: currentJourney,
+                snapshotFile: screen == nil ? RunSnapshotFile() : nil
             )
         } else {
             coordinator = RunCoordinator(

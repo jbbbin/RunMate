@@ -9,7 +9,7 @@ struct RunningDashboard: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let regularHeight = geometry.size.height >= 680 && dynamicTypeSize <= .xLarge
+            let regularHeight = geometry.size.height >= 631 && dynamicTypeSize <= .xLarge
 
             ScrollView {
                 VStack(spacing: 0) {
@@ -24,7 +24,7 @@ struct RunningDashboard: View {
                 }
                 .padding(.horizontal, 22)
                 .padding(.top, 11)
-                .padding(.bottom, regularHeight ? 96 : 24)
+                .padding(.bottom, regularHeight ? 47 : 24)
                 .frame(minHeight: geometry.size.height)
             }
             .scrollBounceBehavior(.basedOnSize)
@@ -46,23 +46,15 @@ struct RunningDashboard: View {
         .frame(minHeight: 48)
     }
 
-    @ViewBuilder
     private var settingsButton: some View {
-        let button = Button(action: onSettings) {
-            Image(systemName: "gearshape")
-                .font(.system(size: 24, weight: .medium))
+        Button(action: onSettings) {
+            GlassCircleIcon(systemName: "gearshape", placement: .content)
                 .foregroundStyle(.black)
         }
-        .buttonBorderShape(.circle)
-        .controlSize(.large)
+        .buttonStyle(.plain)
+        // 아이콘이 검은색이라 유리도 밝게 둡니다.
+        .environment(\.colorScheme, .light)
         .accessibilityLabel("설정")
         .accessibilityIdentifier("running.settings")
-
-        if #available(iOS 26.0, *) {
-            button.buttonStyle(.glass)
-        } else {
-            button.buttonStyle(.bordered)
-                .tint(.white.opacity(0.62))
-        }
     }
 }

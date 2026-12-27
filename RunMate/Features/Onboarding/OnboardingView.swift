@@ -143,7 +143,7 @@ struct OnboardingView: View {
     }
 }
 
-private enum OnboardingPalette {
+enum OnboardingPalette {
     static let background = Color("LaunchBackground")
     static let lime = Color(red: 217.0 / 255, green: 246.0 / 255, blue: 122.0 / 255)
 }
@@ -268,7 +268,7 @@ private struct OnboardingArtwork: View {
         VStack(alignment: .leading, spacing: 11) {
             cityRow(["OnboardingCityPamukkale", "OnboardingCitySnow", "OnboardingCityAurora"])
                 .offset(x: 18)
-            cityRow(["OnboardingCitySunset", "OnboardingCityJeju", "Suwon"])
+            cityRow(["OnboardingCitySunset", "OnboardingCityJeju", "SUWON"])
                 .offset(x: -43)
         }
         .offset(y: 5)

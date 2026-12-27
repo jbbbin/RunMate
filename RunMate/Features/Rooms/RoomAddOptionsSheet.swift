@@ -33,14 +33,18 @@ struct RoomAddOptionsSheet: View {
             }
             .padding(.top, 24)
 
-            Button("취소") { dismiss() }
-                .font(JourneyFont.bodyBold)
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity)
-                .frame(height: 50)
-                .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 18))
-                .buttonStyle(.plain)
-                .padding(.top, 20)
+            // 크기와 배경을 라벨 안에 둬야 글자뿐 아니라 회색 칸 전체가 눌립니다.
+            Button { dismiss() } label: {
+                Text("취소")
+                    .font(JourneyFont.bodyBold)
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 50)
+                    .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 18))
+                    .contentShape(RoundedRectangle(cornerRadius: 18))
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 20)
         }
         .padding(.horizontal, 24)
         .padding(.top, 28)

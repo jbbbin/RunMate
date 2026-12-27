@@ -14,7 +14,7 @@ struct HomeView: View {
                         onSettings: { profilePath = [.settings] },
                         onStart: { runs.start(journey: RunJourney(room: room)) }
                     )
-                    .background { JourneyBackground(imageName: room.location.runningImage) }
+                    .background { JourneyBackground(imageName: room.location.imageName) }
                     .toolbar(.hidden, for: .navigationBar)
                 } else {
                     ContentUnavailableView("핀한 방이 없어요", systemImage: "house.lodge", description: Text("방 탭에서 함께 달릴 여정을 선택해 주세요."))
@@ -26,15 +26,16 @@ struct HomeView: View {
                                     .accessibilityIdentifier("running.settings")
                             }
                         }
+                        .lightScreen()
                 }
             }
             .navigationDestination(for: ProfileRoute.self) { route in
                 switch route {
                 case .settings: ProfileView()
-                case .edit: ProfileEditView()
-                case .notifications: NotificationSettingsView()
-                case .privacyPolicy: PrivacyPolicyView()
-                case .termsOfService: TermsOfServiceView()
+                case .edit: ProfileEditView().toolbar(.hidden, for: .tabBar)
+                case .notifications: NotificationSettingsView().toolbar(.hidden, for: .tabBar)
+                case .privacyPolicy: PrivacyPolicyView().toolbar(.hidden, for: .tabBar)
+                case .termsOfService: TermsOfServiceView().toolbar(.hidden, for: .tabBar)
                 }
             }
         }

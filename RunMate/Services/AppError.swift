@@ -5,6 +5,7 @@ enum AppError: LocalizedError {
     case signInRequired
     case invalidRunRecord
     case invalidImage
+    case invalidNickname
 
     var errorDescription: String? {
         switch self {
@@ -14,6 +15,8 @@ enum AppError: LocalizedError {
             return "먼저 로그인해 주세요."
         case .invalidRunRecord:
             return "거리, 운동 시간, 시작·종료 시간을 확인해 주세요."
+        case .invalidNickname:
+            return "닉네임을 1~\(LocalProfile.nicknameLimit)자로 입력해 주세요."
         case .invalidImage:
             return "프로필 사진은 5MB 이하의 JPEG 파일을 사용해 주세요."
         }

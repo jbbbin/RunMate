@@ -94,7 +94,7 @@ enum ProfileNotifications {
         content.title = "마일스톤을 달성했어요"
         content.body = "\(checkpoint)에 도착했어요!"
         content.sound = .default
-        let request = UNNotificationRequest(identifier: "run.milestone.\(runID)", content: content, trigger: nil)
+        let request = UNNotificationRequest(identifier: "run.milestone.\(runID).\(checkpoint)", content: content, trigger: nil)
         try? await center.add(request)
     }
 }

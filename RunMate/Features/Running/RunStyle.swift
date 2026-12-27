@@ -73,14 +73,37 @@ struct RunButtonStyle: ButtonStyle {
             .padding(.horizontal, 12)
             .frame(maxWidth: .infinity)
             .frame(height: Self.height)
-            .background { background }
+            .modifier(RunButtonSurface(kind: kind, isPressed: configuration.isPressed))
             .contentShape(Capsule())
             .opacity(isEnabled ? 1 : 0.5)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+    }
+}
+
+/// 버튼의 면. iOS 26부터는 누르면 스스로 반응하는 애플 유리를 쓰고, 그 전에는 비슷한 모양을 그립니다.
+private struct RunButtonSurface: ViewModifier {
+    let kind: RunButtonStyle.Kind
+    let isPressed: Bool
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *) {
+            content.glassEffect(.regular.tint(tint).interactive(), in: .capsule)
+        } else {
+            content
+                .background { fallback }
+                .scaleEffect(isPressed ? 0.97 : 1)
+                .animation(.easeOut(duration: 0.15), value: isPressed)
+        }
     }
 
-    @ViewBuilder private var background: some View {
+    /// 유리만 쓰면 밝은 배경에서 흰 글자가 묻히고 흰 버튼에 배경색이 물들어서, 색을 섞어 또렷하게 합니다.
+    private var tint: Color {
+        switch kind {
+        case .solid: .white.opacity(0.95)
+        case .glass: .black.opacity(0.35)
+        }
+    }
+
+    @ViewBuilder private var fallback: some View {
         switch kind {
         case .solid:
             Capsule().fill(.white.opacity(0.96))

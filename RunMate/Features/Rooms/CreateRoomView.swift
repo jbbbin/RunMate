@@ -11,6 +11,7 @@ struct CreateRoomView: View {
     @State private var step = Step.naming
     @State private var errorMessage: String?
     @State private var didCopyCode = false
+    @State private var isWorking = false
 
     private let nameLimit = 12
 
@@ -24,34 +25,27 @@ struct CreateRoomView: View {
     }
 
     private var canCreate: Bool {
-        !trimmedName.isEmpty && trimmedName.count <= nameLimit
+        !isWorking && !trimmedName.isEmpty && trimmedName.count <= nameLimit
     }
 
     var body: some View {
         ZStack {
-            JourneyBackground(imageName: "SEOUL", dimmed: true)
+            JourneyBackground(imageName: rooms.backgroundImageName, dimmed: true)
 
-            VStack(spacing: 0) {
-                Spacer().frame(height: 142)
-                RoomFlowCharacters()
-                Spacer().frame(height: 43)
-
+            RoomFlowLayout(isEditing: isNameFocused) {
                 if step == .naming {
                     namingControls
                 } else {
                     completedControls
                 }
-
-                Spacer(minLength: 76)
             }
-            .padding(.horizontal, 26)
         }
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
-        .navigationBarBackButtonHidden(true)
-        .toolbar { roomFlowBackButton }
+        .toolbar { roomFlowTitle }
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
+        .tint(.white)
         .onChange(of: name) { _, newValue in
             if newValue.count > nameLimit {
                 name = String(newValue.prefix(nameLimit))
@@ -82,7 +76,7 @@ struct CreateRoomView: View {
                 .padding(.top, 5)
                 .padding(.trailing, 11)
 
-            RoomFlowPrimaryButton(title: "방 만들기", isEnabled: canCreate, action: createRoom)
+            RoomFlowPrimaryButton(title: "방 만들기", isEnabled: canCreate, isWorking: isWorking, action: createRoom)
                 .padding(.top, 16)
                 .accessibilityIdentifier("rooms.save")
         }
@@ -95,9 +89,6 @@ struct CreateRoomView: View {
                 didCopyCode = true
             } label: {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 20)
-                        .fill(Color.white.opacity(0.2))
-
                     Text(inviteCode)
                         .font(.custom("Pretendard-Regular", size: 32))
                         .foregroundStyle(.white)
@@ -110,6 +101,10 @@ struct CreateRoomView: View {
                         .padding(.trailing, 22)
                 }
                 .frame(height: 62)
+                .glassSurface(in: RoundedRectangle(cornerRadius: 20)) {
+                    RoundedRectangle(cornerRadius: 20).fill(.white.opacity(0.2))
+                }
+                .contentShape(RoundedRectangle(cornerRadius: 20))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("초대 코드 \(inviteCode) 복사")
@@ -125,20 +120,7 @@ struct CreateRoomView: View {
     }
 
     @ToolbarContentBuilder
-    private var roomFlowBackButton: some ToolbarContent {
-        ToolbarItem(placement: .topBarLeading) {
-            Button {
-                dismiss()
-            } label: {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 20, weight: .semibold))
-                    .frame(width: 32, height: 32)
-            }
-            .buttonStyle(.bordered)
-            .buttonBorderShape(.circle)
-            .tint(.white.opacity(0.62))
-            .accessibilityLabel("뒤로")
-        }
+    private var roomFlowTitle: some ToolbarContent {
         ToolbarItem(placement: .principal) {
             Text(step == .naming ? "방 생성" : "방 생성 완료")
                 .font(.custom("Pretendard-Bold", size: 24))
@@ -149,16 +131,40 @@ struct CreateRoomView: View {
 
     private func createRoom() {
         guard canCreate else { return }
-        do {
-            _ = try rooms.createGroup(name: trimmedName, pinAfterCreating: true)
-            inviteCode = String(Int.random(in: 10_000...99_999))
-            isNameFocused = false
-            withAnimation(.easeInOut(duration: 0.2)) {
-                step = .completed
+        isWorking = true
+        isNameFocused = false
+        Task {
+            defer { isWorking = false }
+            do {
+                inviteCode = try await rooms.createGroup(name: trimmedName).inviteCode ?? ""
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    step = .completed
+                }
+            } catch {
+                errorMessage = error.localizedDescription
             }
-        } catch {
-            errorMessage = error.localizedDescription
         }
+    }
+}
+
+/// 방 만들기와 방 입장 화면의 뼈대. 입력하는 동안에는 여백과 캐릭터를 줄여서 버튼이 키보드 바로 위에 보이게 합니다.
+struct RoomFlowLayout<Controls: View>: View {
+    let isEditing: Bool
+    @ViewBuilder let controls: Controls
+
+    var body: some View {
+        VStack(spacing: 0) {
+            // 자리가 모자라면 위쪽 여백이 먼저, 그다음 캐릭터가 줄어듭니다.
+            Spacer(minLength: 0)
+                .frame(maxHeight: 142)
+                .layoutPriority(1)
+            RoomFlowCharacters()
+                .layoutPriority(2)
+            Spacer().frame(height: isEditing ? 24 : 43)
+            controls
+            Spacer(minLength: isEditing ? 16 : 27)
+        }
+        .padding(.horizontal, 26)
     }
 }
 
@@ -167,7 +173,8 @@ struct RoomFlowCharacters: View {
         Image("RoomCreationCharacters")
             .resizable()
             .scaledToFit()
-            .frame(width: 301, height: 192, alignment: .bottom)
+            .frame(maxWidth: 301)
+            .frame(maxHeight: 192, alignment: .bottom)
             .accessibilityLabel("함께 달리는 두 캐릭터")
     }
 }
@@ -176,6 +183,7 @@ struct RoomFlowTextField: View {
     @Binding var text: String
     let prompt: String
     let keyboardType: UIKeyboardType
+    @FocusState private var isFocused: Bool
 
     var body: some View {
         TextField("", text: $text, prompt: Text(prompt).foregroundStyle(.white.opacity(0.7)))
@@ -184,19 +192,25 @@ struct RoomFlowTextField: View {
             .keyboardType(keyboardType)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
+            .focused($isFocused)
             .padding(.horizontal, 22)
             .frame(height: 62)
-            .background(Color.white.opacity(0.2), in: RoundedRectangle(cornerRadius: 20))
-            .overlay {
+            .glassSurface(in: RoundedRectangle(cornerRadius: 20)) {
                 RoundedRectangle(cornerRadius: 20)
+                    .fill(.white.opacity(0.2))
                     .strokeBorder(.white.opacity(0.08), lineWidth: 1)
             }
+            // 글자 주변 여백을 눌러도 입력할 수 있게 합니다.
+            .contentShape(Rectangle())
+            .onTapGesture { isFocused = true }
     }
 }
 
 struct RoomFlowPrimaryButton: View {
     let title: String
     let isEnabled: Bool
+    /// 서버의 답을 기다리는 동안 글자 대신 돌아가는 표시를 보여 줍니다.
+    var isWorking = false
     let action: () -> Void
 
     var body: some View {
@@ -204,12 +218,16 @@ struct RoomFlowPrimaryButton: View {
             Text(title)
                 .font(.custom("Pretendard-Bold", size: 20))
                 .foregroundStyle(isEnabled ? Color.black : Color.white.opacity(0.85))
+                .opacity(isWorking ? 0 : 1)
+                .overlay { if isWorking { ProgressView().tint(.white) } }
                 .frame(maxWidth: .infinity)
                 .frame(height: 51)
-                .background(isEnabled ? Color.white : Color.white.opacity(0.2), in: Capsule())
-                .overlay {
-                    Capsule().strokeBorder(.white.opacity(isEnabled ? 0 : 0.1), lineWidth: 1)
+                .glassSurface(in: Capsule(), tint: isEnabled ? .white.opacity(0.95) : nil, isInteractive: isEnabled) {
+                    Capsule()
+                        .fill(.white.opacity(isEnabled ? 1 : 0.2))
+                        .strokeBorder(.white.opacity(isEnabled ? 0 : 0.1), lineWidth: 1)
                 }
+                .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .disabled(!isEnabled)
