@@ -106,16 +106,17 @@ enum ProfileStyle {
 }
 
 extension View {
-    @ViewBuilder
     func profileScreen(_ title: String) -> some View {
-        let screen = self
+        self
             .background(ProfileStyle.background.ignoresSafeArea())
             .foregroundStyle(.black)
             .tint(.black)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.visible, for: .navigationBar)
-            .toolbarBackground(.hidden, for: .navigationBar)
+            // 스크롤한 글이 제목과 겹쳐 보이지 않게, 제목 뒤를 화면과 같은 색으로 가립니다.
+            .toolbarBackground(ProfileStyle.background, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .lightScreen()
             .toolbar {
                 ToolbarItem(placement: .principal) {
@@ -124,12 +125,6 @@ extension View {
                         .accessibilityAddTraits(.isHeader)
                 }
             }
-
-        if #available(iOS 26.0, *) {
-            screen.scrollEdgeEffectHidden(for: .top)
-        } else {
-            screen
-        }
     }
 
     func profileCard() -> some View {
