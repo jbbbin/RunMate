@@ -45,7 +45,7 @@ struct RoomSafetyView: View {
                 }
                 VStack(alignment: .leading, spacing: 6) {
                     Text("차단하면 그 친구의 닉네임과 러닝 활동이 내 iPhone에서 가려져요. 상대에게는 알리지 않고, 함께 모은 거리는 그대로예요.")
-                    Text("신고는 운영자가 확인해요. 급한 일은 \(AppContact.guide)으로 알려 주세요.")
+                    Text("신고는 운영자가 확인해요. 급한 일은 설정 > 서비스 이용약관 맨 아래의 이메일로 알려 주세요.")
                 }
                 .font(JourneyFont.caption)
                 .foregroundStyle(ProfileStyle.secondary)

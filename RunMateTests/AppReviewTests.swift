@@ -145,12 +145,13 @@ struct AppReviewTests {
         }
     }
 
-    /// 채우지 않은 자리나 이메일 주소가 약관과 처리방침에 남지 않게 합니다.
-    @Test func 약관과_처리방침에_빈자리와_이메일이_없다() {
+    /// 운영자 이름과 이메일은 약관과 처리방침의 맨 아래에 한 번만 나옵니다.
+    @Test func 운영자_이름과_이메일은_맨_아래에만_있다() {
         for text in [ProfileDocumentCopy.privacyPolicy, ProfileDocumentCopy.termsOfService] {
             #expect(!text.contains("["))
-            #expect(!text.contains("@"))
-            #expect(text.contains(AppContact.guide))
+            #expect(text.hasSuffix("\(AppContact.operatorName)\n• 이메일: \(AppContact.email)"))
+            #expect(text.components(separatedBy: AppContact.operatorName).count == 2)
+            #expect(text.components(separatedBy: AppContact.email).count == 2)
         }
     }
 }

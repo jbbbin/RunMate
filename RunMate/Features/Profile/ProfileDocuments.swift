@@ -1,14 +1,5 @@
 import SwiftUI
 
-/// 약관과 처리방침에 적는 운영자 정보.
-enum AppContact {
-    static let operatorName = "WONJIN TAE"
-    /// 이메일 주소 대신 배포 페이지의 연락 방법을 안내합니다. TestFlight와 App Store Connect에 연락처를 넣어야 동작합니다.
-    static let guide = "TestFlight의 '베타 피드백 보내기'나 App Store의 RunMate 페이지에 있는 '앱 지원'"
-    /// 약관과 처리방침이 적용되기 시작하는 날. 내용을 고치면 새 날짜로 바꿉니다.
-    static let effectiveDate = "2026년 12월 27일"
-}
-
 struct PrivacyPolicyView: View {
     var body: some View {
         PolicyDocumentView(title: "개인정보 처리방침", content: ProfileDocumentCopy.privacyPolicy)
@@ -60,12 +51,12 @@ private struct PolicyDocumentView: View {
 /// 약관과 처리방침의 내용. 앱이 다루는 정보가 바뀌면 여기도 함께 고칩니다. (`docs/data-model.md` 참고)
 enum ProfileDocumentCopy {
     private static let operatorName = AppContact.operatorName
-    private static let contactGuide = AppContact.guide
+    private static let contactEmail = AppContact.email
     private static let effectiveDate = AppContact.effectiveDate
 
     static let privacyPolicy = """
     RunMate 개인정보 처리방침
-    \(operatorName)(이하 '운영자')은 RunMate(이하 '앱') 이용자의 개인정보를 소중히 여기며 개인정보 보호법을 지킵니다. 이 방침은 앱이 어떤 정보를, 왜, 얼마 동안 다루는지 설명합니다.
+    RunMate(이하 '앱')의 운영자는 이용자의 개인정보를 소중히 여기며 개인정보 보호법을 지킵니다. 이 방침은 앱이 어떤 정보를, 왜, 얼마 동안 다루는지 설명합니다.
 
     1. 다루는 정보와 목적
     • 게스트 계정 번호: 이용자를 구분하고 기록을 저장하기 위해 자동으로 만들어집니다. 이름, 전화번호, 이메일은 받지 않습니다.
@@ -92,7 +83,7 @@ enum ProfileDocumentCopy {
     개인정보는 이용자가 계정을 삭제할 때까지 보관합니다. 앱의 설정 > 계정 삭제에서 언제든 직접 지울 수 있고, 서버의 프로필, 사진, 러닝 기록, 게스트 계정이 바로 삭제됩니다. 친구 방에 더한 거리의 합계는 다른 멤버의 여정이 바뀌지 않도록 닉네임을 지운 채 남습니다. 방을 나갈 때도 그 방에서 닉네임을 지웁니다.
     신고 내용은 처리를 마칠 때까지 보관합니다. 법령에 따라 보관해야 하는 정보가 있으면 그 기간 동안만 따로 보관합니다.
     로그인 관련 IP 주소는 Firebase가 몇 주 동안 보관합니다. 삭제한 계정 정보는 Firebase의 백업에서도 180일 안에 지워집니다.
-    앱을 지우면 기기에 저장된 정보는 사라지지만, 서버에 저장된 정보는 남습니다. 앱을 지우기 전에 계정 삭제를 먼저 해 주세요. 이미 앱을 지웠다면 다시 설치해 삭제하거나 10번의 방법으로 요청할 수 있습니다.
+    앱을 지우면 기기에 저장된 정보는 사라지지만, 서버에 저장된 정보는 남습니다. 앱을 지우기 전에 계정 삭제를 먼저 해 주세요. 이미 앱을 지웠다면 다시 설치해 삭제하거나 맨 아래 이메일로 요청할 수 있습니다.
 
     5. 제3자 제공
     운영자는 개인정보를 제3자에게 팔거나 제공하지 않습니다. 법령에 따른 적법한 요청이 있을 때만 예외로 합니다.
@@ -108,7 +99,7 @@ enum ProfileDocumentCopy {
     국외 이전을 원하지 않으면 기록 공유에 동의하지 않거나, 앱에서 계정을 삭제할 수 있습니다. 이 경우 친구와 함께하는 방과 서버 기록 보관 기능을 쓸 수 없습니다.
 
     7. 이용자의 권리
-    닉네임과 프로필 사진은 앱에서 직접 바꾸거나 지울 수 있고, 설정 > 계정 삭제에서 모든 정보를 지울 수 있습니다. 기록 공유 동의는 친구 방에서 모두 나간 뒤 설정에서 철회할 수 있습니다. 그 밖의 개인정보 열람, 정정, 삭제, 처리 정지는 10번의 방법으로 요청할 수 있으며, 법에서 정한 기간 안에 답변합니다.
+    닉네임과 프로필 사진은 앱에서 직접 바꾸거나 지울 수 있고, 설정 > 계정 삭제에서 모든 정보를 지울 수 있습니다. 기록 공유 동의는 친구 방에서 모두 나간 뒤 설정에서 철회할 수 있습니다. 그 밖의 개인정보 열람, 정정, 삭제, 처리 정지는 맨 아래 이메일로 요청할 수 있으며, 법에서 정한 기간 안에 답변합니다.
 
     8. 만 14세 미만 아동
     앱은 만 14세 이상을 위한 서비스이며, 만 14세 미만 아동의 개인정보를 알면서 수집하지 않습니다. 이런 사실을 알게 되면 바로 삭제합니다.
@@ -116,19 +107,19 @@ enum ProfileDocumentCopy {
     9. 안전 조치
     서버와의 통신은 암호화하고, 본인과 같은 방 멤버만 정보를 볼 수 있도록 접근 권한을 제한합니다.
 
-    10. 개인정보 보호 담당자
-    • 담당자: \(operatorName)
-    • 연락 방법: \(contactGuide)
-    개인정보 침해에 관한 상담은 개인정보침해신고센터(국번 없이 118)나 개인정보분쟁조정위원회(1833-6972)에서도 받을 수 있습니다.
-
-    11. 방침의 변경
+    10. 방침의 변경
     내용이 바뀌면 시행 7일 전까지 앱에서 알립니다. 이용자의 권리에 중요한 변경은 30일 전까지 알리고, 필요하면 다시 동의를 받습니다.
     시행일: \(effectiveDate)
+
+    11. 개인정보 보호 담당자
+    개인정보 침해에 관한 상담은 개인정보침해신고센터(국번 없이 118)나 개인정보분쟁조정위원회(1833-6972)에서도 받을 수 있습니다.
+    • 담당자: \(operatorName)
+    • 이메일: \(contactEmail)
     """
 
     static let termsOfService = """
     RunMate 서비스 이용약관
-    이 약관은 \(operatorName)(이하 '운영자')이 제공하는 RunMate(이하 '앱')를 이용할 때 필요한 조건과 서로의 권리와 의무를 정합니다. 앱을 이용하면 이 약관에 동의한 것으로 봅니다.
+    이 약관은 운영자가 제공하는 RunMate(이하 '앱')를 이용할 때 필요한 조건과 서로의 권리와 의무를 정합니다. 앱을 이용하면 이 약관에 동의한 것으로 봅니다.
 
     1. 서비스 내용
     앱은 달린 거리를 재고, 혼자 또는 친구와 거리를 모아 정해진 도시들을 여행하는 러닝 서비스를 무료로 제공합니다. 도시 이름과 거리는 재미를 위한 것이며 실제 지리적 거리와 다릅니다. 새로운 목적지가 업데이트로 추가될 수 있습니다.
@@ -176,7 +167,16 @@ enum ProfileDocumentCopy {
     이 약관은 대한민국 법을 따릅니다. 분쟁이 생기면 서로 협의해 해결하고, 해결되지 않으면 민사소송법에서 정한 법원에서 다룹니다.
 
     14. 문의
-    \(operatorName), \(contactGuide)
     시행일: \(effectiveDate)
+    • 운영자: \(operatorName)
+    • 이메일: \(contactEmail)
     """
+}
+
+/// 약관과 처리방침의 맨 아래에 적는 운영자 정보. 다른 곳에는 적지 않습니다.
+enum AppContact {
+    static let operatorName = "WONJIN TAE"
+    static let email = "demoivre007@gmail.com"
+    /// 약관과 처리방침이 적용되기 시작하는 날. 내용을 고치면 새 날짜로 바꿉니다.
+    static let effectiveDate = "2026년 12월 27일"
 }
