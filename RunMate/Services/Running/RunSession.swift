@@ -68,6 +68,8 @@ final class RunSession: Identifiable {
     /// 되살린 러닝을 어떻게 할지 물어봐야 하는지.
     private(set) var asksToResume = false
 
+    /// iPhone에서 시작했을 때, 잴 수 있는지 확인한 뒤 카운트다운 전에 부르고 끝날 때까지 기다립니다. 달리는 중에 권한 창이 뜨지 않게 합니다.
+    @ObservationIgnored var beforeCountdown: (@MainActor () async -> Void)?
     /// 러닝이 끝났을 때 한 번 불립니다.
     @ObservationIgnored var onFinish: ((RunResult) -> Void)?
     @ObservationIgnored var onCheckpointReached: ((String) -> Void)?
@@ -170,6 +172,8 @@ final class RunSession: Identifiable {
             failure = .cannotMeasure
             return
         }
+        await beforeCountdown?()
+        guard phase == .preparing else { return }
         startCountdown(seconds: timing.countdown)
     }
 

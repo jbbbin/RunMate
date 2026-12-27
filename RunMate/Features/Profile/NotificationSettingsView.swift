@@ -73,15 +73,23 @@ enum ProfileNotifications {
         }
     }
 
+    /// 첫 러닝을 시작할 때 알림을 허용할지 묻습니다. 이미 골랐거나 마일스톤 알림을 꺼 두었으면 묻지 않습니다.
+    static func requestMilestonePermission() async {
+        guard isMilestoneOn else { return }
+        _ = await requestPermission()
+    }
+
+    private static var isMilestoneOn: Bool { UserDefaults.standard.object(forKey: milestoneKey) as? Bool ?? true }
+
     @MainActor
     static func postMilestone(_ checkpoint: String, runID: UUID) async {
-        guard UserDefaults.standard.object(forKey: milestoneKey) as? Bool ?? true,
+        guard isMilestoneOn,
               UIApplication.shared.applicationState != .active else { return }
 
         let center = UNUserNotificationCenter.current()
         let status = await center.notificationSettings().authorizationStatus
         guard status == .authorized || status == .provisional || status == .ephemeral,
-              UserDefaults.standard.object(forKey: milestoneKey) as? Bool ?? true,
+              isMilestoneOn,
               UIApplication.shared.applicationState != .active else { return }
 
         let content = UNMutableNotificationContent()
