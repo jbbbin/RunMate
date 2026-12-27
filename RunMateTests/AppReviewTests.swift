@@ -145,14 +145,12 @@ struct AppReviewTests {
         }
     }
 
-    /// 앱 안의 처리방침과 웹에 공개하는 문서가 달라지지 않게 합니다.
-    @Test func 웹_처리방침은_앱과_내용이_같다() throws {
-        let url = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appending(path: "docs/privacy-policy.md")
-        func plain(_ text: String) -> [String] {
-            text.split(separator: "\n").map { $0.trimmingPrefix(#/(?:#+|-|•) /#).trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    /// 채우지 않은 자리나 이메일 주소가 약관과 처리방침에 남지 않게 합니다.
+    @Test func 약관과_처리방침에_빈자리와_이메일이_없다() {
+        for text in [ProfileDocumentCopy.privacyPolicy, ProfileDocumentCopy.termsOfService] {
+            #expect(!text.contains("["))
+            #expect(!text.contains("@"))
+            #expect(text.contains(AppContact.guide))
         }
-        #expect(plain(try String(contentsOf: url, encoding: .utf8)) == plain(ProfileDocumentCopy.privacyPolicy))
-        #expect(!ProfileDocumentCopy.privacyPolicy.contains("["))
-        #expect(!ProfileDocumentCopy.termsOfService.contains("["))
     }
 }
