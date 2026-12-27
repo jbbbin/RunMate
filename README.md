@@ -13,6 +13,7 @@
 - [구현 체크리스트](docs/checklist.md): 된 것과 남은 것
 - [데이터 구조](docs/data-model.md): 기기와 서버에 무엇을 어떻게 저장하는지
 - [Firebase 연결 방법](docs/firebase-setup.md)
+- [TestFlight와 App Store 준비](docs/testflight.md)
 
 Firebase 설정 파일이 없어도 앱은 실행되고, 프로필과 러닝 기록은 기기에 저장됩니다. 실제 iPhone에서 실행하려면 Signing & Capabilities에서 Team을 선택하세요.
 

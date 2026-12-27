@@ -61,6 +61,10 @@
 
 ## 6. 출시 전
 
+올리는 순서와 App Store 준비 목록: [TestFlight와 App Store 준비](testflight.md)
+
+- [x] TestFlight 업로드용 설정(암호화 신고, 개인정보 항목 파일, 워치 아이콘)과 Release 아카이브 확인
+- [ ] App Store Connect에 앱 만들고 TestFlight 내부 테스트 시작
 - [x] 이용약관과 개인정보 처리방침을 RunMate 내용으로 교체
 - [ ] **직접 하실 일:** 약관의 운영자 이름, 문의 이메일, 시행일 정하기 (`ProfileDocuments.swift` 위쪽 세 줄)
 - [ ] 개인정보 처리방침을 웹 주소로도 공개 (App Store 등록에 필요)
