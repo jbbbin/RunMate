@@ -67,7 +67,8 @@
 - [ ] App Store Connect에 앱 만들고 TestFlight 내부 테스트 시작
 - [x] 이용약관과 개인정보 처리방침을 RunMate 내용으로 교체
 - [x] 약관의 운영자 이름, 문의 이메일, 시행일 (`ProfileDocuments.swift`의 `AppContact`)
-- [ ] App Store에 정식 출시할 때 개인정보 처리방침 웹 주소와 지원 주소 만들기 (TestFlight 단계에서는 만들지 않기로 함)
+- [x] App Store용 웹 문서([처리방침](privacy-policy.md), [도움말과 문의](support.md)), [소개 글과 스크린샷](app-store.md) 준비
+- [ ] App Store Connect에 위 내용 넣고 심사 제출
 - [x] 위치기반서비스사업 신고가 필요한지 확인: 위치 좌표는 iPhone 안에서만 쓰고 서버로 보내지 않아서, 위치정보지원센터의 [신고 대상이 아닌 경우](https://www.lbsc.kr/front/content/contentViewer.do?contentId=CONTENT_0000081)에 해당합니다. 좌표나 경로를 서버로 보내는 기능을 넣으면 다시 확인해야 함
 - [ ] App Check 켜기 (6자리 초대 코드를 무작위로 맞춰 보는 것을 막기)
 - [x] 러닝 중 앱이 꺼졌을 때 기록 복구 (5초마다 기기에 저장, 다시 켜면 "이어서 달리기"와 "여기까지 저장" 중에 고름)

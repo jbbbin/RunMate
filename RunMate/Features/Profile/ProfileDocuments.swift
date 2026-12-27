@@ -174,7 +174,7 @@ enum ProfileDocumentCopy {
     """
 }
 
-/// 약관과 처리방침의 맨 아래에 적는 운영자 정보. 다른 곳에는 적지 않습니다.
+/// 약관과 처리방침의 맨 아래에 적는 운영자 정보. 앱의 다른 화면에는 적지 않습니다.
 enum AppContact {
     static let operatorName = "WONJIN TAE"
     static let email = "demoivre007@gmail.com"
