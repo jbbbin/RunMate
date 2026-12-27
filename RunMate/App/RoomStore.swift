@@ -45,6 +45,9 @@ final class RoomStore {
         rooms.first { $0.id == pinnedRoomID } ?? rooms.first { $0.kind == .personal }
     }
 
+    /// 특정 방에 속하지 않는 화면의 배경. 홈과 같이 핀한 방의 도시를 보여 줍니다.
+    var backgroundImageName: String { (pinnedRoom?.location ?? .seoul).imageName }
+
     private var groupRoomIDs: [String] { rooms.filter { $0.kind == .group }.map(\.id) }
 
     init(defaults: UserDefaults = .standard, service: RoomServicing? = nil) {

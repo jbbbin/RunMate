@@ -15,7 +15,7 @@ struct JoinRoomView: View {
 
     var body: some View {
         ZStack {
-            JourneyBackground(imageName: "SEOUL", dimmed: true)
+            JourneyBackground(imageName: rooms.backgroundImageName, dimmed: true)
 
             RoomFlowLayout(isEditing: isCodeFocused) {
                 RoomFlowTextField(text: $code, prompt: "방 코드를 입력해주세요", keyboardType: .numberPad)

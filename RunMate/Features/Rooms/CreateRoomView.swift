@@ -30,7 +30,7 @@ struct CreateRoomView: View {
 
     var body: some View {
         ZStack {
-            JourneyBackground(imageName: "SEOUL", dimmed: true)
+            JourneyBackground(imageName: rooms.backgroundImageName, dimmed: true)
 
             RoomFlowLayout(isEditing: isNameFocused) {
                 if step == .naming {

@@ -186,7 +186,7 @@ struct SingleRoomView: View {
         .padding(.top, 21)
         .padding(.bottom, 23)
         .frame(maxWidth: .infinity, minHeight: 580, alignment: .topLeading)
-        .background(.black.opacity(0.38), in: RoundedRectangle(cornerRadius: Layout.statisticsCornerRadius))
+        .background(.black.opacity(0.65), in: RoundedRectangle(cornerRadius: Layout.statisticsCornerRadius))
     }
 
     private func statusMessage(_ title: String, _ detail: String) -> some View {

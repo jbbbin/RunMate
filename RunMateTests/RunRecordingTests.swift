@@ -97,10 +97,12 @@ struct RunRecordingTests {
 
         // 나중에 만든 방에는 그전에 달린 거리가 들어가지 않습니다.
         let laterID = try await rooms.createGroup(name: "새 방").id
+        #expect(rooms.backgroundImageName == "SEOUL")
         rooms.pin(groupID)
         rooms.updateSelf(nickname: "젠", entries: store.entries)
         #expect(rooms.rooms.first { $0.id == laterID }?.totalDistanceMeters == 0)
         #expect(rooms.pinnedRoomID == groupID)
+        #expect(rooms.backgroundImageName == "SUWON")
     }
 
     @Test func 달리다_앱이_꺼져도_달리는_중으로_남지_않는다() async throws {

@@ -66,7 +66,7 @@ struct RoomsView: View {
                 .padding(.horizontal, 26).padding(.top, 8).padding(.bottom, 28)
             }
             .scrollIndicators(.hidden)
-            .background { JourneyBackground(imageName: "SEOUL", dimmed: true) }
+            .background { JourneyBackground(imageName: rooms.backgroundImageName, dimmed: true) }
             .toolbar(.hidden, for: .navigationBar)
             .sensoryFeedback(.selection, trigger: rooms.pinnedRoomID)
             .navigationDestination(isPresented: $showsGroup) {

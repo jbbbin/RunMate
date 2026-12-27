@@ -104,7 +104,7 @@ struct RoomRankingView: View {
             ScrollView {
                 VStack(spacing: 0) {
                     if let leader = rankedMembers.first {
-                        RankingLeader(nickname: leader.member.nickname)
+                        RankingLeader(nickname: leader.member.nickname, imageName: room.location.imageName)
                     }
 
                     periodControls
@@ -257,6 +257,8 @@ struct RoomRankingView: View {
 
 private struct RankingLeader: View {
     let nickname: String
+    /// 이 방이 지금 있는 도시의 배경 그림.
+    let imageName: String
 
     private enum Layout {
         static let height: CGFloat = 307
@@ -300,7 +302,7 @@ private struct RankingLeader: View {
             .frame(maxWidth: .infinity)
             .frame(height: Layout.height, alignment: .top)
             .background {
-                Image("SEOUL")
+                Image(imageName)
                     .resizable()
                     .frame(width: geometry.size.width,
                            height: geometry.size.width * 3200 / 1500)
