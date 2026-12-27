@@ -190,7 +190,7 @@ struct NicknameSetupView: View {
         do {
             try session.saveProfile(nickname: nickname, photoChange: photoChange)
         } catch {
-            errorMessage = "프로필을 저장하지 못했어요. 다시 시도해 주세요."
+            errorMessage = (error as? AppError)?.localizedDescription ?? "프로필을 저장하지 못했어요. 다시 시도해 주세요."
         }
     }
 }

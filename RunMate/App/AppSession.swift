@@ -19,14 +19,20 @@ final class AppSession {
     @ObservationIgnored private let auth = AuthService()
     @ObservationIgnored private let firestore = FirestoreService()
     @ObservationIgnored private let storage = StorageService()
+    @ObservationIgnored private let consent: SharingConsent
     @ObservationIgnored private var isSyncing = false
+    private(set) var isDeletingAccount = false
     /// 서버 기록은 앱을 다시 설치했을 때만 필요하므로 앱을 켤 때 한 번만 가져옵니다.
     @ObservationIgnored private var hasFetchedRecords = false
     /// 올리는 도중에 새 변경이 생겨 한 번 더 올려야 하는지.
     @ObservationIgnored private var needsAnotherSync = false
     private static let log = Logger(subsystem: "RunMate", category: "AppSession")
 
-    init(records: RunRecordStore, roomService: RoomServicing? = nil, profileFile: LocalProfileFile = LocalProfileFile()) {
+    init(
+        records: RunRecordStore, roomService: RoomServicing? = nil, profileFile: LocalProfileFile = LocalProfileFile(),
+        consent: SharingConsent = SharingConsent()
+    ) {
+        self.consent = consent
         self.records = records
         self.roomService = roomService ?? FirestoreRoomService()
         self.profileFile = profileFile
@@ -36,6 +42,7 @@ final class AppSession {
     /// 닉네임과 사진을 이 기기에 저장합니다. 서버에 올리는 것은 기다리지 않습니다.
     func saveProfile(nickname: String, photoChange: ProfilePhotoChange) throws {
         guard LocalProfile.isValid(nickname: nickname) else { throw AppError.invalidNickname }
+        guard NameFilter.isAllowed(nickname) else { throw AppError.inappropriateName }
         let trimmed = nickname.trimmingCharacters(in: .whitespacesAndNewlines)
         var updated = profile ?? LocalProfile(nickname: trimmed)
         if updated.nickname != trimmed {
@@ -58,9 +65,10 @@ final class AppSession {
     }
 
     /// 아직 올리지 않은 프로필과 기록을 서버에 올리고, 서버에만 있는 기록을 가져옵니다.
+    /// 기록 공유에 동의하기 전에는 아무것도 보내지 않습니다.
     /// 실패하면 변경 표시가 남아 있어 다음에 앱을 열거나 러닝을 끝낼 때 다시 시도합니다.
     func sync() async {
-        guard FirebaseConfiguration.isReady, profile != nil else { return }
+        guard FirebaseConfiguration.isReady, profile != nil, consent.isGiven, !isDeletingAccount else { return }
         guard !isSyncing else {
             needsAnotherSync = true
             return
@@ -90,6 +98,59 @@ final class AppSession {
             // 사진은 Storage가 아직 켜져 있지 않아도 나머지에 영향을 주지 않도록 따로 올립니다.
             await uploadPhoto()
         } while needsAnotherSync
+    }
+
+    // MARK: - 계정 삭제
+
+    /// 서버와 이 기기에 있는 내 정보를 모두 지우고 처음 켠 상태로 돌아갑니다.
+    ///
+    /// 서버에서 지우는 데 실패하면 기기의 정보는 그대로 두어 다시 시도할 수 있습니다.
+    /// 이미 지운 것은 건너뛰므로 여러 번 불러도 됩니다. 건강 앱에 저장한 운동은 이용자의 것이라 지우지 않습니다.
+    func deleteAccount(rooms: RoomStore) async throws {
+        guard !isDeletingAccount else { return }
+        isDeletingAccount = true
+        defer { isDeletingAccount = false }
+        rooms.stopSync()
+        do {
+            try await waitForSync()
+            try await eraseServer()
+        } catch {
+            Self.log.error("계정을 지우지 못했습니다: \(error)")
+            await rooms.startSync()
+            throw error is RoomServiceError ? error : RoomServiceError.failed
+        }
+        records.removeAll()
+        rooms.reset()
+        profileFile.delete()
+        RunSnapshotFile().clear()
+        for key in ProfileNotifications.keys + ["hasCompletedOnboarding"] { UserDefaults.standard.removeObject(forKey: key) }
+        userID = nil
+        hasFetchedRecords = false
+        profile = nil
+    }
+
+    /// 올리던 기록이 있으면 끝나기를 기다립니다. 지운 뒤에 다시 올라가지 않게 하기 위해서입니다.
+    private func waitForSync() async throws {
+        for _ in 0..<100 where isSyncing { try await Task.sleep(for: .milliseconds(100)) }
+        guard !isSyncing else { throw RoomServiceError.offline }
+    }
+
+    private func eraseServer() async throws {
+        let isSignedIn = auth.currentUserID != nil
+        // 이 기기에 없는 기록도 있을 수 있어 서버의 목록을 함께 씁니다.
+        let saved = isSignedIn ? try await firestore.fetchRunRecords(source: .server) : []
+        try await roomService.eraseMe(runs: saved + records.entries.map { $0.record(userID: auth.currentUserID ?? "") })
+        guard isSignedIn else { return }
+        if try await firestore.hasPhoto() {
+            try await storage.deleteProfileImage()
+        }
+        try await firestore.deleteUser()
+        try await auth.deleteUser()
+        do {
+            try await firestore.clearCache()
+        } catch {
+            Self.log.error("기기에 남은 서버 사본을 지우지 못했습니다: \(error)")
+        }
     }
 
     private func uploadNickname() async throws {

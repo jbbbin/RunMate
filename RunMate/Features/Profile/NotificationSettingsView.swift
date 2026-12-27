@@ -65,6 +65,7 @@ enum ProfileNotifications {
     static let roomJoinKey = "notifications.roomJoin"
     static let runningActivityKey = "notifications.runningActivity"
     static let milestoneKey = "notifications.milestone"
+    static let keys = [roomJoinKey, runningActivityKey, milestoneKey]
 
     static func requestPermission() async -> Bool {
         let center = UNUserNotificationCenter.current()

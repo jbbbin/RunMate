@@ -32,4 +32,8 @@ struct LocalProfileFile {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try JSONEncoder().encode(profile).write(to: url, options: .atomic)
     }
+
+    func delete() {
+        try? FileManager.default.removeItem(at: url)
+    }
 }

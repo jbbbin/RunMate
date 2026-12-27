@@ -27,6 +27,9 @@ struct RemoteMember: Codable, Equatable {
     /// 방을 나간 시각. 나가도 거리가 남도록 문서를 지우지 않습니다.
     var leftAt: Date?
 
+    /// 나간 사람의 닉네임 자리에 남기는 말. 거리만 남기고 누구였는지는 지웁니다.
+    static let formerNickname = "나간 친구"
+
     /// 앱이 도중에 꺼지면 "달리는 중"이 그대로 남으므로, 소식이 이만큼 끊기면 쉬는 중으로 봅니다.
     static let runningTimeout: TimeInterval = 5 * 60
 
@@ -50,6 +53,30 @@ enum RemoteMemberChange: Equatable {
     case running(since: Date, meters: Double)
     case resting
     case nickname(String)
+}
+
+/// 부적절한 이름이나 행동을 운영자에게 알리는 신고 한 건.
+struct RoomReport: Equatable {
+    enum Reason: String, CaseIterable, Identifiable {
+        case offensiveName, impersonation, harassment, fakeDistance
+
+        var id: Self { self }
+        var title: String {
+            switch self {
+            case .offensiveName: "불쾌한 이름"
+            case .impersonation: "다른 사람 사칭"
+            case .harassment: "괴롭힘"
+            case .fakeDistance: "거리 조작"
+            }
+        }
+    }
+
+    var roomID: String
+    /// 신고하는 멤버. 방 이름을 신고할 때는 `nil`입니다.
+    var memberID: String?
+    /// 신고할 때 보인 닉네임이나 방 이름. 나중에 바꿔도 확인할 수 있게 함께 보냅니다.
+    var name: String
+    var reason: Reason
 }
 
 /// 친구 방을 서버와 주고받는 창구. 실제 앱은 `FirestoreRoomService`, 테스트는 `DemoRoomService`를 씁니다.
@@ -77,10 +104,16 @@ protocol RoomServicing: AnyObject {
     func addRun(_ record: RunRecord, toRoom roomID: String) async throws
     /// 이 기간에 끝난 모든 멤버의 기록.
     func records(inRoom roomID: String, during interval: DateInterval) async throws -> [RunRecord]
+
+    func report(_ report: RoomReport) async throws
+    /// 계정을 지울 때 모든 방에서 나가고, 방에 있는 내 기록을 지웁니다. 도중에 실패하면 처음부터 다시 불러도 됩니다.
+    /// - Parameter runs: 지금까지 달린 모든 기록. 이미 나간 방의 기록도 여기 적힌 방 ID로 찾습니다.
+    func eraseMe(runs: [RunRecord]) async throws
 }
 
 enum RoomServiceError: LocalizedError, Equatable {
     case notConfigured
+    case consentRequired
     case offline
     case codeNotFound
     case roomFull
@@ -90,6 +123,7 @@ enum RoomServiceError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .notConfigured: "친구 방은 서버를 연결한 뒤에 쓸 수 있어요."
+        case .consentRequired: "친구 방을 쓰려면 기록 공유에 동의해 주세요."
         case .offline: "인터넷 연결을 확인하고 다시 시도해 주세요."
         case .codeNotFound: "이 코드로 만든 방이 없어요. 숫자 6자리를 다시 확인해 주세요."
         case .roomFull: "이미 6명이 모두 찬 방이에요."

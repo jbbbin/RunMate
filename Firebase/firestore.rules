@@ -67,6 +67,20 @@ service cloud.firestore {
         && !existsAfter(roomPath(resource.data.roomID));
     }
 
+    // 신고. 같은 방 멤버만 보낼 수 있고, 앱에서는 아무도 읽을 수 없습니다. 운영자는 Firebase 콘솔에서 확인합니다.
+    match /reports/{reportID} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['reporterID', 'roomID', 'memberID', 'name', 'reason', 'createdAt'])
+        && request.resource.data.reporterID == request.auth.uid
+        && request.resource.data.roomID is string
+        && isMember(request.resource.data.roomID)
+        && (!('memberID' in request.resource.data)
+          || exists(/databases/$(database)/documents/rooms/$(request.resource.data.roomID)/members/$(request.resource.data.memberID)))
+        && request.resource.data.name is string && request.resource.data.name.size() <= 100
+        && request.resource.data.reason in ['offensiveName', 'impersonation', 'harassment', 'fakeDistance']
+        && request.resource.data.createdAt == request.time;
+    }
+
     match /rooms/{roomID} {
       function uid() {
         return request.auth.uid;
@@ -144,9 +158,12 @@ service cloud.firestore {
         allow delete: if ownsUser(userID) && isMember(roomID) && !existsAfter(roomPath(roomID));
       }
 
-      // 끝난 러닝의 사본. 만들기만 되고 고치거나 지울 수 없어서 거리가 두 번 더해지지 않습니다.
+      // 끝난 러닝의 사본. 고칠 수 없어서 같은 러닝을 다시 보내도 거리가 두 번 더해지지 않습니다.
       match /records/{runID} {
         allow read: if isMember(roomID);
+        // 계정을 지울 때 이미 나간 방의 기록도 지울 수 있게 본인 것이면 언제나 허용합니다.
+        // 없는 문서도 허용해야 도중에 끊긴 삭제를 처음부터 다시 할 수 있습니다.
+        allow delete: if signedIn() && (resource == null || resource.data.userID == request.auth.uid);
         allow create: if isMember(roomID)
           && request.resource.data.keys().hasOnly(['userID', 'distanceMeters', 'durationSeconds', 'startedAt', 'finishedAt'])
           && request.resource.data.userID == request.auth.uid

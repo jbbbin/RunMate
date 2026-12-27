@@ -66,6 +66,27 @@ struct RoomSettingsView: View {
 
                 settingLabel("방 이름")
                 roomNameField
+
+                if room.kind == .group {
+                    NavigationLink {
+                        RoomSafetyView(roomID: room.id)
+                    } label: {
+                        HStack {
+                            Text("신고·차단").font(JourneyFont.body)
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold))
+                        }
+                        .foregroundStyle(.black)
+                        .padding(.horizontal, 22)
+                        .frame(height: Layout.fieldHeight)
+                        .background(.white, in: Capsule())
+                        .overlay { Capsule().strokeBorder(Color(white: 211 / 255), lineWidth: 1) }
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.top, Layout.fieldToNextLabel)
+                    .accessibilityIdentifier("roomSettings.safety")
+                }
             }
             .padding(.horizontal, Layout.horizontalInset)
             .padding(.top, 32)

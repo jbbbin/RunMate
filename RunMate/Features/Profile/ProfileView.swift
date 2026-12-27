@@ -4,6 +4,8 @@ enum ProfileRoute: Hashable {
     case settings
     case edit
     case notifications
+    case sharingConsent
+    case deleteAccount
     case privacyPolicy
     case termsOfService
 }
@@ -16,6 +18,10 @@ struct ProfileView: View {
                     NavigationLink(value: ProfileRoute.edit) {
                         row("프로필 설정", subtitle: "내 정보를 관리해요", icon: "ProfilePerson", size: CGSize(width: 27, height: 26))
                     }
+                    NavigationLink(value: ProfileRoute.deleteAccount) {
+                        row("계정 삭제", subtitle: "계정과 모든 기록을 지워요", symbol: "trash")
+                    }
+                    .accessibilityIdentifier("profile.deleteAccount.open")
                 }
 
                 section("앱 설정") {
@@ -25,6 +31,10 @@ struct ProfileView: View {
                 }
 
                 section("서비스 정보") {
+                    NavigationLink(value: ProfileRoute.sharingConsent) {
+                        row("기록 공유 동의", subtitle: "친구에게 보이는 정보를 확인해요", symbol: "person.2")
+                    }
+                    .accessibilityIdentifier("profile.sharingConsent.open")
                     NavigationLink(value: ProfileRoute.privacyPolicy) {
                         row("개인정보 처리방침", subtitle: "개인정보 처리 기준을 확인해요", icon: "ProfileShield", size: CGSize(width: 16.34, height: 19.72))
                     }
@@ -50,10 +60,20 @@ struct ProfileView: View {
     }
 
     private func row(_ title: String, subtitle: String, icon: String, size: CGSize) -> some View {
+        row(title, subtitle: subtitle) {
+            Image(icon).resizable().frame(width: size.width, height: size.height)
+        }
+    }
+
+    private func row(_ title: String, subtitle: String, symbol: String) -> some View {
+        row(title, subtitle: subtitle) {
+            Image(systemName: symbol).font(.system(size: 19, weight: .medium))
+        }
+    }
+
+    private func row<Icon: View>(_ title: String, subtitle: String, @ViewBuilder icon: () -> Icon) -> some View {
         HStack(spacing: 14) {
-            Image(icon)
-                .resizable()
-                .frame(width: size.width, height: size.height)
+            icon()
                 .frame(width: 55, height: 55)
                 .background(Color(white: 229.0 / 255), in: Circle())
                 .accessibilityHidden(true)

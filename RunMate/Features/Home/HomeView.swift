@@ -34,6 +34,8 @@ struct HomeView: View {
                 case .settings: ProfileView()
                 case .edit: ProfileEditView().toolbar(.hidden, for: .tabBar)
                 case .notifications: NotificationSettingsView().toolbar(.hidden, for: .tabBar)
+                case .sharingConsent: SharingConsentSettingsView().toolbar(.hidden, for: .tabBar)
+                case .deleteAccount: DeleteAccountView().toolbar(.hidden, for: .tabBar)
                 case .privacyPolicy: PrivacyPolicyView().toolbar(.hidden, for: .tabBar)
                 case .termsOfService: TermsOfServiceView().toolbar(.hidden, for: .tabBar)
                 }

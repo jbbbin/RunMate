@@ -56,6 +56,7 @@ struct RunMateApp: App {
                 updateSelf()
                 startRoomSync()
             }
+            .onChange(of: rooms.hasSharingConsent) { Task { await session.sync() } }
             // 앱을 열 때마다 아직 올리지 못한 프로필과 기록을 다시 올려 봅니다.
             .onChange(of: scenePhase, initial: true) { _, phase in
                 switch phase {
@@ -72,7 +73,7 @@ struct RunMateApp: App {
 
     /// 닉네임을 정하기 전에는 게스트 계정을 만들지 않습니다.
     private func startRoomSync() {
-        guard session.profile != nil else { return }
+        guard session.profile != nil, !session.isDeletingAccount else { return }
         Task { await rooms.startSync() }
     }
 

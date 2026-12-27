@@ -120,12 +120,14 @@ struct JourneyRoom: Codable, Identifiable, Equatable {
 enum RoomValidationError: LocalizedError {
     case invalidRoom
     case invalidName
+    case inappropriateName
     case invalidInviteCode
 
     var errorDescription: String? {
         switch self {
         case .invalidRoom: return "개인 여정은 1명, 친구 방은 방장을 포함해 최대 6명으로 구성해 주세요."
         case .invalidName: return "방 이름을 1~12자로 입력해 주세요."
+        case .inappropriateName: return "사용할 수 없는 말이 들어 있어요. 다른 방 이름을 입력해 주세요."
         case .invalidInviteCode: return "초대 코드 숫자 6자리를 입력해 주세요."
         }
     }

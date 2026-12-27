@@ -5,8 +5,9 @@ import Foundation
 @MainActor
 final class DemoRoomServer {
     fileprivate(set) var rooms: [String: RemoteRoom] = [:]
-    fileprivate var records: [String: [String: RunRecord]] = [:]
+    fileprivate(set) var records: [String: [String: RunRecord]] = [:]
     fileprivate var observers: [ObjectIdentifier: () -> Void] = [:]
+    fileprivate(set) var reports: [RoomReport] = []
     /// `true`면 모든 요청이 인터넷 오류로 실패합니다.
     var isOffline = false
 
@@ -134,6 +135,22 @@ final class DemoRoomService: RoomServicing {
             if $0.ownerID == userID { $0.ownerID = first }
             $0.members[userID]?.isRunning = false
             $0.members[userID]?.leftAt = .now
+            $0.members[userID]?.nickname = RemoteMember.formerNickname
+            $0.members[userID]?.lastRunMeters = nil
+            $0.members[userID]?.lastRunAt = nil
+        }
+    }
+
+    func report(_ report: RoomReport) async throws {
+        _ = try await room(id: report.roomID)
+        server.reports.append(report)
+    }
+
+    func eraseMe(runs: [RunRecord]) async throws {
+        _ = try await signIn()
+        for room in server.rooms.values where room.memberIDs.contains(userID) { try await leaveRoom(id: room.id) }
+        for run in runs {
+            for roomID in run.roomIDs { if let id = run.id { server.records[roomID]?[id] = nil } }
         }
     }
 

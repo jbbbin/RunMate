@@ -14,10 +14,15 @@ final class RoomStore {
     /// 그래서 로그인 전에도, 나중에 Apple 로그인을 붙여도 화면은 그대로입니다.
     static let selfID = "me"
     private static let storageKey = "RunMate.rooms.v2"
+    private static let blockedKey = "RunMate.blockedMembers.v1"
     static let personalRoomID = "personal"
 
     private(set) var rooms: [JourneyRoom]
     private(set) var pinnedRoomID: String
+    /// 차단한 사람. 사용자 ID → 차단할 때의 닉네임. 이 기기에만 저장합니다.
+    private(set) var blockedMembers: [String: String]
+    /// 기록을 서버에 저장하고 친구에게 보여 주는 것에 동의했는지.
+    private(set) var hasSharingConsent: Bool
 
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let service: RoomServicing
@@ -53,6 +58,8 @@ final class RoomStore {
     init(defaults: UserDefaults = .standard, service: RoomServicing? = nil) {
         self.defaults = defaults
         self.service = service ?? FirestoreRoomService()
+        blockedMembers = defaults.dictionary(forKey: Self.blockedKey) as? [String: String] ?? [:]
+        hasSharingConsent = SharingConsent(defaults: defaults).isGiven
         if let data = defaults.data(forKey: Self.storageKey),
            let saved = try? JSONDecoder().decode(SavedState.self, from: data),
            saved.rooms.filter({ $0.kind == .personal }).count == 1,
@@ -93,6 +100,7 @@ final class RoomStore {
     func createGroup(name: String) async throws -> JourneyRoom {
         let name = try Self.validated(name: name)
         try requireService()
+        try requireConsent()
         let room = try await service.createRoom(name: name, nickname: selfNickname)
         userID = room.ownerID
         let journeyRoom = try add(room)
@@ -104,6 +112,7 @@ final class RoomStore {
     func joinGroup(inviteCode: String) async throws {
         guard InviteCode.isValid(inviteCode) else { throw RoomValidationError.invalidInviteCode }
         try requireService()
+        try requireConsent()
         let roomID = try await service.joinRoom(inviteCode: inviteCode, nickname: selfNickname)
         userID = try await service.signIn()
         if !rooms.contains(where: { $0.id == roomID }) {
@@ -118,7 +127,7 @@ final class RoomStore {
         try requireService()
         let userID = try await service.signIn()
         // 아직 올리지 못한 러닝을 먼저 올립니다. 나간 뒤에는 이 방에 거리를 더할 수 없습니다.
-        for entry in entries where !entry.isUploaded && entry.roomIDs.contains(roomID) {
+        for entry in entries where hasSharingConsent && !entry.isUploaded && entry.roomIDs.contains(roomID) {
             try await service.addRun(entry.uploadRecord(userID: userID), toRoom: roomID)
         }
         try await service.leaveRoom(id: roomID)
@@ -133,7 +142,97 @@ final class RoomStore {
     func friendRecords(inRoom roomID: String, during interval: DateInterval) async throws -> [RunRecord] {
         try requireService()
         let userID = try await service.signIn()
-        return try await service.records(inRoom: roomID, during: interval).filter { $0.userID != userID }
+        return try await service.records(inRoom: roomID, during: interval)
+            .filter { $0.userID != userID && blockedMembers[$0.userID] == nil }
+    }
+
+    // MARK: - 신고와 차단
+
+    /// 운영자에게 신고합니다. 서버의 `reports`에 쌓이고, 신고한 사실은 방에 보이지 않습니다.
+    /// - Parameter memberID: 방 이름을 신고할 때는 `nil`.
+    func report(memberID: String?, inRoom roomID: String, reason: RoomReport.Reason) async throws {
+        try requireService()
+        guard let room = rooms.first(where: { $0.id == roomID }) else { throw RoomServiceError.roomNotFound }
+        // 화면에서는 가려진 이름이라도 실제 이름을 알려야 확인할 수 있습니다.
+        let original = remote?.rooms.first { $0.id == roomID }
+        let name = if let memberID {
+            original?.members[memberID]?.nickname ?? room.members.first { $0.id == memberID }?.nickname
+        } else {
+            original?.name ?? room.name
+        }
+        try await service.report(RoomReport(roomID: roomID, memberID: memberID, name: name ?? "", reason: reason))
+    }
+
+    /// 이 사람의 닉네임과 활동을 이 기기에서 가립니다. 함께 모은 거리는 여정이 달라지지 않게 그대로 둡니다.
+    func block(_ member: RoomMember) {
+        guard member.id != Self.selfID, blockedMembers[member.id] == nil else { return }
+        blockedMembers[member.id] = member.nickname
+        defaults.set(blockedMembers, forKey: Self.blockedKey)
+        rooms = rooms.map(hidingBlocked)
+        persist()
+    }
+
+    func unblock(_ memberID: String) {
+        guard let nickname = blockedMembers.removeValue(forKey: memberID) else { return }
+        defaults.set(blockedMembers, forKey: Self.blockedKey)
+        for room in rooms.indices {
+            for index in rooms[room].members.indices where rooms[room].members[index].id == memberID {
+                rooms[room].members[index].nickname = nickname
+            }
+        }
+        applyRemote()
+        persist()
+    }
+
+    private func hidingBlocked(in room: JourneyRoom) -> JourneyRoom {
+        var room = room
+        for index in room.members.indices where blockedMembers[room.members[index].id] != nil {
+            room.members[index].nickname = "차단한 친구"
+            room.members[index].isRunning = false
+            room.members[index].runningStartedAt = nil
+            room.members[index].currentRunMeters = nil
+            room.members[index].lastRunMeters = nil
+        }
+        return room
+    }
+
+    // MARK: - 기록 공유 동의
+
+    func giveSharingConsent() {
+        SharingConsent(defaults: defaults).give()
+        hasSharingConsent = true
+        correctMe()
+    }
+
+    /// 친구 방에 있는 동안에는 기록을 함께 쓰므로, 모두 나간 뒤에만 철회할 수 있습니다.
+    var canWithdrawSharingConsent: Bool { hasSharingConsent && groupRoomIDs.isEmpty }
+
+    func withdrawSharingConsent() {
+        guard canWithdrawSharingConsent else { return }
+        SharingConsent(defaults: defaults).withdraw()
+        hasSharingConsent = false
+    }
+
+    private func requireConsent() throws {
+        guard hasSharingConsent else { throw RoomServiceError.consentRequired }
+    }
+
+    /// 계정을 지운 뒤 처음 켠 상태로 되돌립니다.
+    func reset() {
+        stopSync()
+        nickname = nil
+        entries = []
+        currentRun = nil
+        userID = nil
+        joiningRoomIDs = []
+        leavingRoomIDs = []
+        blockedMembers = [:]
+        hasSharingConsent = false
+        SharingConsent(defaults: defaults).withdraw()
+        defaults.removeObject(forKey: Self.blockedKey)
+        defaults.removeObject(forKey: Self.storageKey)
+        rooms = Self.makeInitialRooms()
+        pinnedRoomID = Self.personalRoomID
     }
 
     private func requireService() throws {
@@ -143,6 +242,7 @@ final class RoomStore {
     private static func validated(name: String) throws -> String {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed.count <= 12 else { throw RoomValidationError.invalidName }
+        guard NameFilter.isAllowed(trimmed) else { throw RoomValidationError.inappropriateName }
         return trimmed
     }
 
@@ -241,7 +341,7 @@ final class RoomStore {
 
     /// 서버에 있는 내 정보가 이 기기와 다르면 고칩니다. 닉네임을 바꿨거나, 달리다 앱이 꺼졌던 경우입니다.
     private func correctMe() {
-        guard let remote, let userID else { return }
+        guard hasSharingConsent, let remote, let userID else { return }
         for room in remote.rooms {
             guard let me = room.members[userID], !leavingRoomIDs.contains(room.id) else { continue }
             if let nickname, me.nickname != nickname, sentCorrections.insert("\(room.id)|\(nickname)").inserted {
@@ -256,13 +356,15 @@ final class RoomStore {
     private func journeyRoom(from room: RemoteRoom) throws -> JourneyRoom {
         let now = Date.now
         func localID(_ id: String) -> String { id == userID ? Self.selfID : id }
-        return try JourneyRoom(
-            id: room.id, name: room.name, kind: .group, ownerID: localID(room.ownerID),
+        // 다른 사람이 정한 이름은 앱의 검사를 거치지 않았을 수도 있어 보여 주기 전에 다시 확인합니다.
+        return hidingBlocked(in: try JourneyRoom(
+            id: room.id, name: NameFilter.isAllowed(room.name) ? room.name : "친구 방", kind: .group, ownerID: localID(room.ownerID),
             members: room.memberIDs.map { id in
                 let member = room.members[id]
                 let isRunning = member?.isRunning(at: now) ?? false
                 return RoomMember(
-                    id: localID(id), nickname: member?.nickname ?? "친구", isRunning: isRunning,
+                    id: localID(id), nickname: member.map(\.nickname).flatMap { NameFilter.isAllowed($0) ? $0 : nil } ?? "친구",
+                    isRunning: isRunning,
                     distanceMeters: member?.distanceMeters ?? 0,
                     runningStartedAt: isRunning ? member?.runningStartedAt : nil,
                     currentRunMeters: isRunning ? member?.currentRunMeters : nil,
@@ -272,7 +374,7 @@ final class RoomStore {
             inviteCode: room.inviteCode,
             formerMembersMeters: room.members.filter { !room.memberIDs.contains($0.key) }
                 .reduce(0) { $0 + $1.value.distanceMeters }
-        )
+        ))
     }
 
     // MARK: - 내 정보
@@ -292,6 +394,7 @@ final class RoomStore {
         let wasRunning = currentRun != nil
         currentRun = startedAt.map { ($0, 0) }
         refreshSelf()
+        guard hasSharingConsent else { return }
         if let startedAt {
             service.updateMe(in: groupRoomIDs, .running(since: startedAt, meters: 0)) {}
         } else if wasRunning {
@@ -305,7 +408,7 @@ final class RoomStore {
         currentRun = (startedAt, meters)
         refreshSelf()
         // 인터넷이 끊긴 동안 보낼 것이 쌓이지 않게, 앞의 것이 도착한 뒤에만 다음 것을 보냅니다.
-        guard !isSendingRun else { return }
+        guard hasSharingConsent, !isSendingRun else { return }
         isSendingRun = true
         service.updateMe(in: groupRoomIDs, .running(since: startedAt, meters: meters)) { [weak self] in
             self?.isSendingRun = false

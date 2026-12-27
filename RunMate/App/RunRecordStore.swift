@@ -137,6 +137,17 @@ final class RunRecordStore {
         sortAndSave()
     }
 
+    /// 기록을 모두 지웁니다. 읽지 못해 옆에 옮겨 둔 파일도 함께 지웁니다.
+    func removeAll() {
+        entries = []
+        let folder = url.deletingLastPathComponent()
+        let name = url.deletingPathExtension().lastPathComponent
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        for file in files where file.lastPathComponent == url.lastPathComponent || file.lastPathComponent.hasPrefix("\(name).broken-") {
+            try? FileManager.default.removeItem(at: file)
+        }
+    }
+
     /// 이 방에 더한 내 기록. 방 화면의 통계와 랭킹에 씁니다.
     func records(inRoom roomID: String) -> [RunRecord] {
         entries.filter { $0.roomIDs.contains(roomID) }.map { $0.record(userID: RoomStore.selfID) }
