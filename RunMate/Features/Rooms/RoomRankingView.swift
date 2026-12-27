@@ -49,6 +49,7 @@ struct RoomRankingView: View {
         injectedRecords = records
         injectedDate = referenceDate
         _selectedPeriod = State(initialValue: initialPeriod)
+        Self.styleSegmentedControl
     }
 
     private var room: JourneyRoom {
@@ -159,9 +160,34 @@ struct RoomRankingView: View {
         }
     }
 
-    private var periodSelector: some View {
+    private static let periods: [RunPeriod] = [.daily, .weekly, .monthly]
+    private static let selectedPeriodColor = Color(red: 0, green: 45 / 255, blue: 233 / 255)
+
+    /// 기본 선택 막대의 색과 글꼴은 SwiftUI로 바꿀 수 없어서 UIKit 쪽에서 한 번만 정합니다. 앱에서 이 막대는 여기에만 씁니다.
+    private static let styleSegmentedControl: Void = {
+        let control = UISegmentedControl.appearance()
+        let font = UIFont(name: "Pretendard-SemiBold", size: 14) ?? .systemFont(ofSize: 14, weight: .semibold)
+        control.selectedSegmentTintColor = UIColor(selectedPeriodColor)
+        for state in [UIControl.State.normal, .selected] {
+            control.setTitleTextAttributes([.font: font, .foregroundColor: UIColor.white], for: state)
+        }
+    }()
+
+    /// iOS 26부터는 손가락을 따라 움직이는 유리 표시가 있는 기본 선택 막대를 씁니다.
+    @ViewBuilder private var periodSelector: some View {
+        if #available(iOS 26, *) {
+            Picker("랭킹 기간", selection: $selectedPeriod) {
+                ForEach(Self.periods) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+        } else {
+            drawnPeriodSelector
+        }
+    }
+
+    private var drawnPeriodSelector: some View {
         HStack(spacing: 0) {
-            ForEach([RunPeriod.daily, .weekly, .monthly]) { period in
+            ForEach(Self.periods) { period in
                 Button {
                     selectedPeriod = period
                 } label: {
@@ -172,7 +198,7 @@ struct RoomRankingView: View {
                         .frame(height: 28)
                         .background {
                             if selectedPeriod == period {
-                                Capsule().fill(Color(red: 0, green: 45 / 255, blue: 233 / 255))
+                                Capsule().fill(Self.selectedPeriodColor)
                             }
                         }
                 }

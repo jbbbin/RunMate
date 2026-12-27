@@ -89,8 +89,20 @@ struct RoomsView: View {
             )
             .presentationDetents([.height(428)])
             .presentationDragIndicator(.visible)
-            .presentationCornerRadius(32)
-            .presentationBackground(Color(red: 17 / 255, green: 23 / 255, blue: 43 / 255).opacity(0.96))
+            .modifier(RoomOptionsSheetBackground())
+        }
+    }
+}
+
+/// iOS 26부터는 배경을 정하지 않아야 시트가 뒤가 비치는 애플 유리로 나옵니다.
+private struct RoomOptionsSheetBackground: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *) {
+            content
+        } else {
+            content
+                .presentationCornerRadius(32)
+                .presentationBackground(Color(red: 17 / 255, green: 23 / 255, blue: 43 / 255).opacity(0.96))
         }
     }
 }
