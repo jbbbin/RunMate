@@ -32,10 +32,10 @@ struct HomeView: View {
             .navigationDestination(for: ProfileRoute.self) { route in
                 switch route {
                 case .settings: ProfileView()
-                case .edit: ProfileEditView()
-                case .notifications: NotificationSettingsView()
-                case .privacyPolicy: PrivacyPolicyView()
-                case .termsOfService: TermsOfServiceView()
+                case .edit: ProfileEditView().toolbar(.hidden, for: .tabBar)
+                case .notifications: NotificationSettingsView().toolbar(.hidden, for: .tabBar)
+                case .privacyPolicy: PrivacyPolicyView().toolbar(.hidden, for: .tabBar)
+                case .termsOfService: TermsOfServiceView().toolbar(.hidden, for: .tabBar)
                 }
             }
         }

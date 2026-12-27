@@ -151,8 +151,6 @@ struct RoomFlowLayout<Controls: View>: View {
     let isEditing: Bool
     @ViewBuilder let controls: Controls
 
-    @Environment(\.mainTabBarHeight) private var tabBarHeight
-
     var body: some View {
         VStack(spacing: 0) {
             // 자리가 모자라면 위쪽 여백이 먼저, 그다음 캐릭터가 줄어듭니다.
@@ -163,7 +161,7 @@ struct RoomFlowLayout<Controls: View>: View {
                 .layoutPriority(2)
             Spacer().frame(height: isEditing ? 24 : 43)
             controls
-            Spacer(minLength: isEditing ? 16 : max(76, tabBarHeight + 16))
+            Spacer(minLength: isEditing ? 16 : 27)
         }
         .padding(.horizontal, 26)
     }

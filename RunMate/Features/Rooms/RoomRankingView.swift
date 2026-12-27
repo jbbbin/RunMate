@@ -128,7 +128,6 @@ struct RoomRankingView: View {
                 }
                 .padding(.bottom, 32)
             }
-            .scrollsClearOfMainTabBar()
             .scrollIndicators(.hidden)
         }
         .task(id: loadKey) { await loadFriendRecords(during: displayedInterval) }

@@ -75,7 +75,6 @@ struct SingleRoomView: View {
             .padding(.top, 36)
             .padding(.bottom, 30)
         }
-        .scrollsClearOfMainTabBar()
         .scrollIndicators(.hidden)
         .background {
             JourneyBackground(imageName: room.location.imageName)
