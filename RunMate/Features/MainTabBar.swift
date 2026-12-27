@@ -56,6 +56,8 @@ struct MainTabBar: View {
         .padding(4)
         .frame(maxWidth: min(width, 312))
         .modifier(TabBarGlass())
+        // 아이콘이 검은색이라, 어두운 화면에서도 유리는 밝게 둡니다.
+        .environment(\.colorScheme, .light)
         .padding(.horizontal, 16)
         .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: selection)
         .accessibilityElement(children: .contain)

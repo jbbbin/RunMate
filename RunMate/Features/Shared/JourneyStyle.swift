@@ -10,6 +10,9 @@ enum JourneyFont {
     static let caption = Font.custom("Pretendard-Regular", size: 13, relativeTo: .footnote)
 }
 
+/// 도시 그림 배경.
+///
+/// 흰 상태 막대와 제목이 구름이나 눈처럼 밝은 그림에서도 읽히도록 위쪽에 그림자를 깝니다.
 struct JourneyBackground: View {
     let imageName: String
     var dimmed = false
@@ -19,13 +22,32 @@ struct JourneyBackground: View {
             ZStack {
                 Image("JourneyNoise").resizable()
                 Image(imageName).resizable().scaledToFill()
-                if dimmed { Color.black.opacity(0.6) }
+                if dimmed {
+                    Color.black.opacity(0.6)
+                } else {
+                    topShade
+                }
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
             .clipped()
         }
         .ignoresSafeArea()
         .accessibilityHidden(true)
+    }
+
+    private var topShade: some View {
+        LinearGradient(
+            stops: [
+                .init(color: .black.opacity(0.5), location: 0),
+                .init(color: .black.opacity(0.38), location: 0.4),
+                .init(color: .black.opacity(0.14), location: 0.75),
+                .init(color: .clear, location: 1)
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+        .frame(height: 240)
+        .frame(maxHeight: .infinity, alignment: .top)
     }
 }
 

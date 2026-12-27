@@ -53,6 +53,8 @@ struct RunningDashboard: View {
                 .foregroundStyle(.black)
         }
         .buttonStyle(.plain)
+        // 아이콘이 검은색이라 유리도 밝게 둡니다.
+        .environment(\.colorScheme, .light)
         .accessibilityLabel("설정")
         .accessibilityIdentifier("running.settings")
     }

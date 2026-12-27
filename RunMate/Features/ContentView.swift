@@ -7,6 +7,7 @@ struct ContentView: View {
     @State private var profilePath: [ProfileRoute] = []
     @State private var showsKeyboard = false
     @State private var tabBarHeight: CGFloat = 0
+    @State private var lightScreens: Set<UUID> = []
 
     var body: some View {
         GeometryReader { geometry in
@@ -29,6 +30,7 @@ struct ContentView: View {
                 }
             }
             .environment(\.mainTabBarHeight, tabBarHeight)
+            .environment(\.lightScreens, $lightScreens)
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
             showsKeyboard = true
@@ -36,8 +38,8 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
             showsKeyboard = false
         }
-        .tint(.black)
-        .preferredColorScheme(.light)
+        .tint(lightScreens.isEmpty ? .white : .black)
+        .preferredColorScheme(lightScreens.isEmpty ? .dark : .light)
         // 러닝은 iPhone에서도, 워치에서도 시작될 수 있어 어느 탭에 있든 여기서 전체 화면으로 띄웁니다.
         .fullScreenCover(item: Binding(
             get: { runs.activeRun },

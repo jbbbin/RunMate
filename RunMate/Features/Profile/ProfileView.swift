@@ -97,6 +97,7 @@ extension View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.visible, for: .navigationBar)
             .toolbarBackground(.hidden, for: .navigationBar)
+            .lightScreen()
             .toolbar {
                 ToolbarItem(placement: .principal) {
                     Text(title)

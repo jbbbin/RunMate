@@ -26,6 +26,7 @@ struct HomeView: View {
                                     .accessibilityIdentifier("running.settings")
                             }
                         }
+                        .lightScreen()
                 }
             }
             .navigationDestination(for: ProfileRoute.self) { route in

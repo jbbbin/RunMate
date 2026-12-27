@@ -108,6 +108,7 @@ struct RoomSettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbarColorScheme(.light, for: .navigationBar)
+        .lightScreen()
         .toolbar {
             ToolbarItem(placement: .principal) {
                 Text("설정")
