@@ -49,6 +49,7 @@ private struct PolicyDocumentView: View {
 }
 
 /// 약관과 처리방침의 내용. 앱이 다루는 정보가 바뀌면 여기도 함께 고칩니다. (`docs/data-model.md` 참고)
+/// 처리방침을 고치면 웹에 공개하는 `docs/privacy-policy.md`도 같은 내용으로 고칩니다. 다르면 테스트가 실패합니다.
 enum ProfileDocumentCopy {
     private static let operatorName = AppContact.operatorName
     private static let contactEmail = AppContact.email
