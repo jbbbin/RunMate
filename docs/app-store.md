@@ -72,12 +72,12 @@ Apple Watch에서 바로 시작하고 거리와 심박수를 확인하세요. �
 
 ## 스크린샷
 
-앱에서 찍은 화면이며 닉네임과 기록은 예시입니다. 파일 이름의 번호 순서대로 올립니다.
+앱에서 찍은 화면이며 닉네임과 기록은 예시입니다. 파일 이름의 번호 순서대로 올립니다. 한 크기에 10장까지 넣을 수 있습니다.
 
 | 칸 | 폴더 | 크기 |
 |---|---|---|
-| iPhone 큰 화면 | [`app-store/iphone-6.9`](app-store/iphone-6.9) | 1320×2868, 6장 |
-| iPhone 중간 화면 (1장 이상 필수) | [`app-store/iphone-6.3`](app-store/iphone-6.3) | 1206×2622, 6장 |
+| iPhone 큰 화면 | [`app-store/iphone-6.9`](app-store/iphone-6.9) | 1320×2868, 8장 |
+| iPhone 중간 화면 (1장 이상 필수) | [`app-store/iphone-6.3`](app-store/iphone-6.3) | 1206×2622, 8장 |
 | Apple Watch (필수) | [`app-store/watch`](app-store/watch) | 416×496, 4장 |
 
 2027년 4월부터는 iPhone Duo 크기(1398×2034, 2007×2853)도 필요합니다.
