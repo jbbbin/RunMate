@@ -8,6 +8,10 @@ enum FirebaseConfiguration {
 
     static func configure() {
         guard !isReady else { return }
+        #if DEBUG
+        // 테스트를 돌릴 때마다 실제 서버에 게스트 계정이 생기지 않게 합니다.
+        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+        #endif
         guard let path = Bundle.main.path(forResource: "GoogleService-Info", ofType: "plist") else {
             return
         }
